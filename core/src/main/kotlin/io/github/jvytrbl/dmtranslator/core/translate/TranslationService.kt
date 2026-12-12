@@ -63,6 +63,20 @@ class TranslationService(
     private val prompts: PromptBuilder = PromptBuilder(),
 ) {
 
+    private sealed interface OutgoingAttempt {
+        data class ProviderFailed(val error: ProviderError) : OutgoingAttempt
+        class Ok(val valid: OutgoingValidation.Valid) : OutgoingAttempt
+        data class Rejected(val reason: ValidationFailure) : OutgoingAttempt
+    }
+
+    private fun OutgoingValidation.Rejected.asAttempt(): OutgoingAttempt = OutgoingAttempt.Rejected(reason)
+
+    private fun OutgoingAttempt.toOutcome(): OutgoingOutcome = when (this) {
+        is OutgoingAttempt.ProviderFailed -> OutgoingOutcome.Failed(FailureReason.Provider(error))
+        is OutgoingAttempt.Ok -> OutgoingOutcome.Translated(valid.result)
+        is OutgoingAttempt.Rejected -> OutgoingOutcome.Failed(FailureReason.Validation(reason))
+    }
+
     private sealed interface Attempt {
         data class ProviderFailed(val error: ProviderError) : Attempt
         data class Validated(val validation: IncomingValidation) : Attempt
@@ -147,26 +161,24 @@ class TranslationService(
             is OutgoingInput.TooLong -> return OutgoingOutcome.InputRejected.TooLong(input.maxChars)
             is OutgoingInput.Ok -> input.text
         }
-        var correction: ValidationFailure? = null
-        repeat(2) { attempt ->
-            val request = LlmRequest(Prompts.outgoingSystem(target), prompts.outgoingUser(text, target, correction), ResponseKind.OUTGOING)
-            when (val r = chain.complete(request)) {
-                is ChainResult.Failure -> return OutgoingOutcome.Failed(FailureReason.Provider(r.error))
-                is ChainResult.Success -> when (val v = validator.validateOutgoing(r.raw, text, target)) {
-                    is OutgoingValidation.Valid -> return OutgoingOutcome.Translated(v.result)
-                    is OutgoingValidation.Rejected -> {
-                        log.log(LogEvent.VALIDATION_FAILED, reason = v.reason)
-                        if (attempt == 1) {
-                            log.log(LogEvent.GAVE_UP, reason = v.reason)
-                            return OutgoingOutcome.Failed(FailureReason.Validation(v.reason))
-                        }
-                        log.log(LogEvent.CORRECTIVE_RETRY, reason = v.reason)
-                        correction = v.reason
-                    }
-                }
+        val first = attemptOutgoing(text, target, correction = null)
+        val reason = (first as? OutgoingAttempt.Rejected)?.reason ?: return first.toOutcome()
+        log.log(LogEvent.VALIDATION_FAILED, reason = reason)
+        log.log(LogEvent.CORRECTIVE_RETRY, reason = reason)
+        val second = attemptOutgoing(text, target, correction = reason)
+        if (second is OutgoingAttempt.Rejected) log.log(LogEvent.GAVE_UP, reason = second.reason)
+        return second.toOutcome()
+    }
+
+    private suspend fun attemptOutgoing(text: String, target: TargetLang, correction: ValidationFailure?): OutgoingAttempt {
+        val request = LlmRequest(Prompts.outgoingSystem(target), prompts.outgoingUser(text, target, correction), ResponseKind.OUTGOING)
+        return when (val r = chain.complete(request)) {
+            is ChainResult.Failure -> OutgoingAttempt.ProviderFailed(r.error)
+            is ChainResult.Success -> when (val v = validator.validateOutgoing(r.raw, text, target)) {
+                is OutgoingValidation.Valid -> OutgoingAttempt.Ok(v)
+                is OutgoingValidation.Rejected -> v.asAttempt()
             }
         }
-        error("unreachable")
     }
 
     private fun FailureReason.enumValue(): Enum<*> = when (this) {

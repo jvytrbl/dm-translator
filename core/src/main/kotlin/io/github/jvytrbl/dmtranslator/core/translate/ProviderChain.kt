@@ -59,20 +59,28 @@ class ProviderChain(
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
     suspend fun complete(request: LlmRequest): ChainResult {
-        val skipPrimary = fallback != null && gate.blockedForMs(primary.id) > 0
-        val first = if (skipPrimary) null else callWithRetry(primary, request, hasFallback = fallback != null)
-        if (first is ProviderResult.Success) return ChainResult.Success(first.raw, primary.id)
-        first as ProviderResult.Failure?
-
-        if (fallback != null && (first == null || first.error in FALLBACK_ON)) {
-            log.log(LogEvent.FALLBACK, fallback.id, reason = first?.error ?: ProviderError.RATE_LIMITED)
-            return when (val second = callWithRetry(fallback, request, hasFallback = false)) {
-                is ProviderResult.Success -> ChainResult.Success(second.raw, fallback.id)
-                is ProviderResult.Failure -> ChainResult.Failure(second.error, second.httpStatus)
-            }
+        val fb = fallback
+        if (fb != null && gate.blockedForMs(primary.id) > 0) {
+            log.log(LogEvent.FALLBACK, fb.id, reason = ProviderError.RATE_LIMITED)
+            return callFallback(fb, request)
         }
-        return ChainResult.Failure(first!!.error, first.httpStatus)
+        return when (val first = callWithRetry(primary, request, hasFallback = fb != null)) {
+            is ProviderResult.Success -> ChainResult.Success(first.raw, primary.id)
+            is ProviderResult.Failure ->
+                if (fb != null && first.error in FALLBACK_ON) {
+                    log.log(LogEvent.FALLBACK, fb.id, reason = first.error)
+                    callFallback(fb, request)
+                } else {
+                    ChainResult.Failure(first.error, first.httpStatus)
+                }
+        }
     }
+
+    private suspend fun callFallback(fb: TranslationProvider, request: LlmRequest): ChainResult =
+        when (val r = callWithRetry(fb, request, hasFallback = false)) {
+            is ProviderResult.Success -> ChainResult.Success(r.raw, fb.id)
+            is ProviderResult.Failure -> ChainResult.Failure(r.error, r.httpStatus)
+        }
 
     private suspend fun callWithRetry(p: TranslationProvider, request: LlmRequest, hasFallback: Boolean): ProviderResult {
         val blocked = gate.blockedForMs(p.id)
