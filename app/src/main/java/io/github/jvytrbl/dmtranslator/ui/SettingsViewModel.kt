@@ -1,0 +1,82 @@
+package io.github.jvytrbl.dmtranslator.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.jvytrbl.dmtranslator.AppContainer
+import io.github.jvytrbl.dmtranslator.core.translate.ConnectionReport
+import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
+import io.github.jvytrbl.dmtranslator.core.translate.ThinkingLevel
+import io.github.jvytrbl.dmtranslator.settings.AppSettings
+import io.github.jvytrbl.dmtranslator.settings.SettingsRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface TestState {
+    data object Idle : TestState
+    data object Running : TestState
+    data class Done(val reports: List<ConnectionReport>, val unreadableKeys: List<ProviderId>) : TestState
+    data object NoKey : TestState
+}
+
+class SettingsViewModel(private val container: AppContainer) : ViewModel() {
+
+    val settings: StateFlow<AppSettings?> =
+        container.settings.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _test = MutableStateFlow<TestState>(TestState.Idle)
+    val test: StateFlow<TestState> = _test.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    fun consumeMessage() = _message.update { null }
+
+    fun saveKey(id: ProviderId, key: String) = viewModelScope.launch {
+        _message.value = when (container.settings.saveApiKey(id, key)) {
+            SettingsRepository.KeySaveResult.Saved -> "${id.label()} key saved (encrypted)"
+            SettingsRepository.KeySaveResult.Empty -> "Key is empty"
+            SettingsRepository.KeySaveResult.Invalid -> "That doesn't look like an API key"
+        }
+    }
+
+    fun clearKey(id: ProviderId) = viewModelScope.launch {
+        container.settings.clearApiKey(id)
+        _message.value = "${id.label()} key removed"
+    }
+
+    fun setPrimary(id: ProviderId) = viewModelScope.launch { container.settings.setPrimary(id) }
+
+    fun saveModel(id: ProviderId, model: String) = viewModelScope.launch {
+        _message.value = if (container.settings.setModel(id, model)) "${id.label()} model saved" else "Invalid model ID"
+    }
+
+    fun setThinking(level: ThinkingLevel) = viewModelScope.launch { container.settings.setThinkingLevel(level) }
+
+    fun setArabizi(enabled: Boolean) = viewModelScope.launch { container.settings.setArabizi(enabled) }
+
+    fun testConnection() {
+        if (_test.value == TestState.Running) return
+        _test.value = TestState.Running
+        viewModelScope.launch {
+            val s = container.settings.current()
+            val reports = ArrayList<ConnectionReport>()
+            val unreadable = ArrayList<ProviderId>()
+            for (id in ProviderId.entries) {
+                if (!s.hasKey(id)) continue
+                val provider = container.provider(id, s)
+                if (provider == null) unreadable += id else reports += container.connectionTester.test(provider, s.modelFor(id))
+            }
+            _test.value = if (reports.isEmpty() && unreadable.isEmpty()) TestState.NoKey else TestState.Done(reports, unreadable)
+        }
+    }
+}
+
+fun ProviderId.label(): String = when (this) {
+    ProviderId.GEMINI -> "Gemini"
+    ProviderId.GROQ -> "Groq"
+}

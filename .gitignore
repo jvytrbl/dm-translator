@@ -1,0 +1,24 @@
+# Build output
+.gradle/
+build/
+**/build/
+.kotlin/
+captures/
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Secrets: never commit
+local.properties
+*.jks
+*.keystore
+keystore.properties
+*.env
+
+# Evals: private data and reports
+evals/golden_set.json
+evals/reports/

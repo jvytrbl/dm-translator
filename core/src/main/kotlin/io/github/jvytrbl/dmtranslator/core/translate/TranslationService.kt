@@ -1,0 +1,176 @@
+package io.github.jvytrbl.dmtranslator.core.translate
+
+import io.github.jvytrbl.dmtranslator.core.config.ValidationConfig
+import io.github.jvytrbl.dmtranslator.core.input.IncomingCandidate
+import io.github.jvytrbl.dmtranslator.core.input.InputPipeline
+import io.github.jvytrbl.dmtranslator.core.input.OutgoingInput
+import io.github.jvytrbl.dmtranslator.core.log.DiagnosticsLog
+import io.github.jvytrbl.dmtranslator.core.log.LogEvent
+import io.github.jvytrbl.dmtranslator.core.validate.IncomingValidation
+import io.github.jvytrbl.dmtranslator.core.validate.OutgoingValidation
+import io.github.jvytrbl.dmtranslator.core.validate.OutputValidator
+import io.github.jvytrbl.dmtranslator.core.validate.SentMessage
+import io.github.jvytrbl.dmtranslator.core.validate.ValidatedIncoming
+import io.github.jvytrbl.dmtranslator.core.validate.ValidatedOutgoing
+import io.github.jvytrbl.dmtranslator.core.validate.ValidationFailure
+
+sealed interface FailureReason {
+    data class Provider(val error: ProviderError) : FailureReason
+    data class Validation(val failure: ValidationFailure) : FailureReason
+}
+
+sealed interface IncomingOutcome {
+    val candidate: IncomingCandidate
+
+    class Translated(override val candidate: IncomingCandidate, val result: ValidatedIncoming) : IncomingOutcome {
+        override fun toString(): String = "Translated($result)"
+    }
+
+    /** Shown as "couldn't translate" with the original text. */
+    class Failed(override val candidate: IncomingCandidate, val reason: FailureReason) : IncomingOutcome {
+        override fun toString(): String = "Failed($reason)"
+    }
+
+    /** Over the batch cap; not sent. */
+    class Skipped(override val candidate: IncomingCandidate) : IncomingOutcome {
+        override fun toString(): String = "Skipped"
+    }
+}
+
+sealed interface OutgoingOutcome {
+    class Translated(val result: ValidatedOutgoing) : OutgoingOutcome {
+        override fun toString(): String = "Translated($result)"
+    }
+
+    data class Failed(val reason: FailureReason) : OutgoingOutcome
+
+    sealed interface InputRejected : OutgoingOutcome {
+        data object Empty : InputRejected
+        data class TooLong(val maxChars: Int) : InputRejected
+    }
+}
+
+/**
+ * The only path from text to a displayable translation:
+ * sanitize + gate (pipeline) -> provider chain -> OutputValidator -> one corrective retry -> fail safe.
+ */
+class TranslationService(
+    private val chain: ProviderChain,
+    private val config: ValidationConfig,
+    private val log: DiagnosticsLog = DiagnosticsLog.NONE,
+    private val validator: OutputValidator = OutputValidator(config),
+    private val pipeline: InputPipeline = InputPipeline(config),
+    private val prompts: PromptBuilder = PromptBuilder(),
+) {
+
+    private sealed interface Attempt {
+        data class ProviderFailed(val error: ProviderError) : Attempt
+        data class Validated(val validation: IncomingValidation) : Attempt
+    }
+
+    suspend fun translateIncoming(candidates: List<IncomingCandidate>): List<IncomingOutcome> {
+        if (candidates.isEmpty()) return emptyList()
+        val batch = candidates.takeLast(config.maxBatchSize)
+        val skipped = candidates.dropLast(batch.size)
+        if (skipped.isNotEmpty()) log.log(LogEvent.BATCH_CAPPED)
+
+        val sent = batch.mapIndexed { i, c -> SentMessage("m${i + 1}", c.text, c.source) }
+        val candidateById = sent.zip(batch).associate { (s, c) -> s.id to c }
+        val outcomes = HashMap<String, IncomingOutcome>()
+
+        fun failAll(ids: Collection<String>, reason: FailureReason) {
+            log.log(LogEvent.GAVE_UP, ids = ids.toList(), reason = reason.enumValue())
+            ids.forEach { outcomes[it] = IncomingOutcome.Failed(candidateById.getValue(it), reason) }
+        }
+
+        fun accept(valid: Map<String, ValidatedIncoming>) =
+            valid.forEach { (id, v) -> outcomes[id] = IncomingOutcome.Translated(candidateById.getValue(id), v) }
+
+        when (val first = attemptIncoming(sent, null)) {
+            is Attempt.ProviderFailed -> failAll(candidateById.keys, FailureReason.Provider(first.error))
+            is Attempt.Validated -> when (val v = first.validation) {
+                is IncomingValidation.BatchRejected -> {
+                    log.log(LogEvent.VALIDATION_FAILED, ids = sent.map { it.id }, reason = v.reason)
+                    log.log(LogEvent.CORRECTIVE_RETRY, ids = sent.map { it.id }, reason = v.reason)
+                    retryIncoming(sent, v.reason, ::accept, ::failAll)
+                }
+                is IncomingValidation.Checked -> {
+                    accept(v.valid)
+                    if (v.rejected.isNotEmpty()) {
+                        v.rejected.forEach { (id, r) -> log.log(LogEvent.VALIDATION_FAILED, ids = listOf(id), reason = r) }
+                        val subset = sent.filter { it.id in v.rejected }
+                        val reason = v.rejected.values.groupingBy { it }.eachCount().maxBy { it.value }.key
+                        log.log(LogEvent.CORRECTIVE_RETRY, ids = subset.map { it.id }, reason = reason)
+                        retryIncoming(subset, reason, ::accept, ::failAll, previous = v.rejected)
+                    }
+                }
+            }
+        }
+
+        val sentOutcomes = sent.map { outcomes.getValue(it.id) }
+        return skipped.map { IncomingOutcome.Skipped(it) } + sentOutcomes
+    }
+
+    private suspend fun retryIncoming(
+        subset: List<SentMessage>,
+        correction: ValidationFailure,
+        accept: (Map<String, ValidatedIncoming>) -> Unit,
+        failAll: (Collection<String>, FailureReason) -> Unit,
+        previous: Map<String, ValidationFailure> = emptyMap(),
+    ) {
+        val ids = subset.map { it.id }
+        when (val second = attemptIncoming(subset, correction)) {
+            is Attempt.ProviderFailed ->
+                if (previous.isEmpty()) failAll(ids, FailureReason.Provider(second.error))
+                else previous.forEach { (id, r) -> failAll(listOf(id), FailureReason.Validation(r)) }
+            is Attempt.Validated -> when (val v = second.validation) {
+                is IncomingValidation.BatchRejected -> failAll(ids, FailureReason.Validation(v.reason))
+                is IncomingValidation.Checked -> {
+                    accept(v.valid)
+                    v.rejected.forEach { (id, r) -> failAll(listOf(id), FailureReason.Validation(r)) }
+                }
+            }
+        }
+    }
+
+    private suspend fun attemptIncoming(sent: List<SentMessage>, correction: ValidationFailure?): Attempt {
+        val request = LlmRequest(Prompts.INCOMING_SYSTEM, prompts.incomingUser(sent, correction), ResponseKind.INCOMING)
+        return when (val r = chain.complete(request)) {
+            is ChainResult.Failure -> Attempt.ProviderFailed(r.error)
+            is ChainResult.Success -> Attempt.Validated(validator.validateIncoming(r.raw, sent))
+        }
+    }
+
+    suspend fun translateOutgoing(raw: String?, target: TargetLang): OutgoingOutcome {
+        val text = when (val input = pipeline.prepareOutgoing(raw)) {
+            OutgoingInput.Empty -> return OutgoingOutcome.InputRejected.Empty
+            is OutgoingInput.TooLong -> return OutgoingOutcome.InputRejected.TooLong(input.maxChars)
+            is OutgoingInput.Ok -> input.text
+        }
+        var correction: ValidationFailure? = null
+        repeat(2) { attempt ->
+            val request = LlmRequest(Prompts.outgoingSystem(target), prompts.outgoingUser(text, target, correction), ResponseKind.OUTGOING)
+            when (val r = chain.complete(request)) {
+                is ChainResult.Failure -> return OutgoingOutcome.Failed(FailureReason.Provider(r.error))
+                is ChainResult.Success -> when (val v = validator.validateOutgoing(r.raw, text, target)) {
+                    is OutgoingValidation.Valid -> return OutgoingOutcome.Translated(v.result)
+                    is OutgoingValidation.Rejected -> {
+                        log.log(LogEvent.VALIDATION_FAILED, reason = v.reason)
+                        if (attempt == 1) {
+                            log.log(LogEvent.GAVE_UP, reason = v.reason)
+                            return OutgoingOutcome.Failed(FailureReason.Validation(v.reason))
+                        }
+                        log.log(LogEvent.CORRECTIVE_RETRY, reason = v.reason)
+                        correction = v.reason
+                    }
+                }
+            }
+        }
+        error("unreachable")
+    }
+
+    private fun FailureReason.enumValue(): Enum<*> = when (this) {
+        is FailureReason.Provider -> error
+        is FailureReason.Validation -> failure
+    }
+}

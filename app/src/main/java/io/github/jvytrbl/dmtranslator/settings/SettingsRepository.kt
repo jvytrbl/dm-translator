@@ -1,0 +1,106 @@
+package io.github.jvytrbl.dmtranslator.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import io.github.jvytrbl.dmtranslator.core.translate.GeminiProvider
+import io.github.jvytrbl.dmtranslator.core.translate.GroqProvider
+import io.github.jvytrbl.dmtranslator.core.translate.ModelIds
+import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
+import io.github.jvytrbl.dmtranslator.core.translate.ThinkingLevel
+import io.github.jvytrbl.dmtranslator.security.KeystoreCipher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+/** Non-secret settings. API keys are never part of this object. */
+data class AppSettings(
+    val primary: ProviderId = ProviderId.GEMINI,
+    val geminiModel: String = GeminiProvider.DEFAULT_MODEL,
+    val groqModel: String = GroqProvider.DEFAULT_MODEL,
+    val thinkingLevel: ThinkingLevel = ThinkingLevel.MINIMAL,
+    val arabiziEnabled: Boolean = false,
+    val hasGeminiKey: Boolean = false,
+    val hasGroqKey: Boolean = false,
+) {
+    fun modelFor(id: ProviderId): String = if (id == ProviderId.GEMINI) geminiModel else groqModel
+    fun hasKey(id: ProviderId): Boolean = if (id == ProviderId.GEMINI) hasGeminiKey else hasGroqKey
+}
+
+private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
+    private val store = context.applicationContext.settingsStore
+
+    val settings: Flow<AppSettings> = store.data.map { p ->
+        AppSettings(
+            primary = p[PRIMARY]?.let { runCatching { ProviderId.valueOf(it) }.getOrNull() } ?: ProviderId.GEMINI,
+            geminiModel = p[GEMINI_MODEL]?.takeIf { ModelIds.isValid(ProviderId.GEMINI, it) } ?: GeminiProvider.DEFAULT_MODEL,
+            groqModel = p[GROQ_MODEL]?.takeIf { ModelIds.isValid(ProviderId.GROQ, it) } ?: GroqProvider.DEFAULT_MODEL,
+            thinkingLevel = p[THINKING]?.let { runCatching { ThinkingLevel.valueOf(it) }.getOrNull() } ?: ThinkingLevel.MINIMAL,
+            arabiziEnabled = p[ARABIZI] ?: false,
+            hasGeminiKey = p[GEMINI_KEY] != null,
+            hasGroqKey = p[GROQ_KEY] != null,
+        )
+    }
+
+    suspend fun current(): AppSettings = settings.first()
+
+    /** Decrypts on demand; the plaintext key lives only in memory for the caller's use. */
+    suspend fun apiKey(id: ProviderId): String? {
+        val pref = keyPref(id)
+        val blob = store.data.first()[pref] ?: return null
+        return withContext(Dispatchers.Default) { cipher.decrypt(blob, pref.name) }
+    }
+
+    suspend fun saveApiKey(id: ProviderId, key: String): KeySaveResult {
+        val trimmed = key.trim()
+        if (trimmed.isEmpty()) return KeySaveResult.Empty
+        if (trimmed.length > MAX_KEY_CHARS || trimmed.any { it.isWhitespace() || it.code < 0x20 || it.code > 0x7E }) return KeySaveResult.Invalid
+        val pref = keyPref(id)
+        val blob = withContext(Dispatchers.Default) { cipher.encrypt(trimmed, pref.name) }
+        store.edit { it[pref] = blob }
+        return KeySaveResult.Saved
+    }
+
+    suspend fun clearApiKey(id: ProviderId) {
+        store.edit {
+            it.remove(keyPref(id))
+            if (id == ProviderId.GROQ && it[PRIMARY] == ProviderId.GROQ.name) it[PRIMARY] = ProviderId.GEMINI.name
+        }
+    }
+
+    suspend fun setPrimary(id: ProviderId) = store.edit { it[PRIMARY] = id.name }
+
+    suspend fun setModel(id: ProviderId, model: String): Boolean {
+        val m = model.trim()
+        if (!ModelIds.isValid(id, m)) return false
+        store.edit { it[if (id == ProviderId.GEMINI) GEMINI_MODEL else GROQ_MODEL] = m }
+        return true
+    }
+
+    suspend fun setThinkingLevel(level: ThinkingLevel) = store.edit { it[THINKING] = level.name }
+
+    suspend fun setArabizi(enabled: Boolean) = store.edit { it[ARABIZI] = enabled }
+
+    private fun keyPref(id: ProviderId) = if (id == ProviderId.GEMINI) GEMINI_KEY else GROQ_KEY
+
+    enum class KeySaveResult { Saved, Empty, Invalid }
+
+    private companion object {
+        const val MAX_KEY_CHARS = 512
+        val GEMINI_KEY = stringPreferencesKey("gemini_key_enc")
+        val GROQ_KEY = stringPreferencesKey("groq_key_enc")
+        val PRIMARY = stringPreferencesKey("primary_provider")
+        val GEMINI_MODEL = stringPreferencesKey("gemini_model")
+        val GROQ_MODEL = stringPreferencesKey("groq_model")
+        val THINKING = stringPreferencesKey("thinking_level")
+        val ARABIZI = booleanPreferencesKey("arabizi_enabled")
+    }
+}

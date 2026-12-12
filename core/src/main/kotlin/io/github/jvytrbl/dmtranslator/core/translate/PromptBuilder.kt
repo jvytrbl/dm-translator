@@ -1,0 +1,46 @@
+package io.github.jvytrbl.dmtranslator.core.translate
+
+import io.github.jvytrbl.dmtranslator.core.validate.SentMessage
+import io.github.jvytrbl.dmtranslator.core.validate.ValidationFailure
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+
+class PromptBuilder {
+
+    @Serializable
+    private class PromptMessage(val id: String, val text: String)
+
+    fun incomingUser(sent: List<SentMessage>, correction: ValidationFailure? = null): String {
+        val payload = sent.map { PromptMessage(it.id, neutralizeTags(it.text)) }
+        val array = json.encodeToString(ListSerializer(PromptMessage.serializer()), payload)
+        val sb = StringBuilder()
+            .append("Translate every message in the block below.\n")
+            .append("<messages>\n").append(array).append("\n</messages>")
+        correction?.let { sb.append("\n\n").append(Prompts.incomingCorrection(it.toCorrection())) }
+        return sb.toString()
+    }
+
+    fun outgoingUser(text: String, target: TargetLang = TargetLang.GULF_ARABIC, correction: ValidationFailure? = null): String {
+        val sb = StringBuilder()
+            .append("<message>\n").append(neutralizeTags(text)).append("\n</message>")
+        correction?.let { sb.append("\n\n").append(Prompts.outgoingCorrection(it.toCorrection(), target)) }
+        return sb.toString()
+    }
+
+    private fun ValidationFailure.toCorrection(): CorrectionReason = when (this) {
+        ValidationFailure.MALFORMED_JSON -> CorrectionReason.MALFORMED_JSON
+        ValidationFailure.ID_MISMATCH -> CorrectionReason.ID_MISMATCH
+        ValidationFailure.BLANK_TRANSLATION -> CorrectionReason.BLANK_TRANSLATION
+        ValidationFailure.WRONG_SCRIPT -> CorrectionReason.WRONG_SCRIPT
+    }
+
+    private companion object {
+        val json = Json { prettyPrint = false }
+
+        /** Turns any <message(s)> / </message(s)> look-alike into harmless angle quotes. "<3" is untouched. */
+        val TAG = Regex("<(\\s*/?\\s*messages?\\s*)>", RegexOption.IGNORE_CASE)
+
+        fun neutralizeTags(text: String): String = TAG.replace(text) { "‹" + it.groupValues[1] + "›" }
+    }
+}
