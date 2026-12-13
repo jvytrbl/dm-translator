@@ -164,8 +164,8 @@ class OverlayWindow(private val service: AccessibilityService, content: @Composa
 
     private companion object {
         const val GAP_DP = 6
-        const val INSET_DP = 20
-        const val MAX_CARD_DP = 480
+        const val INSET_DP = 6
+        const val MAX_CARD_DP = 600
         const val BUBBLE_DP = 48
     }
 }

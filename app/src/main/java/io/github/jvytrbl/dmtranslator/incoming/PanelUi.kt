@@ -1,8 +1,8 @@
 package io.github.jvytrbl.dmtranslator.incoming
 
+import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,10 +36,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +61,7 @@ import io.github.jvytrbl.dmtranslator.outgoing.ReadyBody
 import io.github.jvytrbl.dmtranslator.outgoing.Working
 import io.github.jvytrbl.dmtranslator.outgoing.seconds
 import kotlinx.coroutines.delay
+import kotlin.math.hypot
 
 private val Amber = Color(0xFFFFCF5C)
 private val AmberBg = Color(0xFF4A3A12)
@@ -75,7 +81,7 @@ fun Panel(entries: List<FeedEntry>, paused: Boolean, collapsed: Boolean, reply: 
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 6.dp,
     ) {
-        Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {
+        Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
             DragHandle(actions)
             when (reply) {
                 is ReplyState.Active -> ReplySection(reply, actions)
@@ -86,18 +92,53 @@ fun Panel(entries: List<FeedEntry>, paused: Boolean, collapsed: Boolean, reply: 
     }
 }
 
-private fun Modifier.draggable(actions: PanelActions): Modifier = pointerInput(Unit) {
-    detectDragGestures(onDragEnd = actions::dragEnd) { change, amount ->
-        change.consume()
-        actions.drag(amount.x, amount.y)
+/**
+ * Moves the overlay window with the finger. Uses screen (raw) coordinates: the window itself moves
+ * during the drag, so positions measured inside it would cancel the movement out.
+ */
+private class WindowDrag(private val actions: PanelActions, private val slop: Float, private val onTap: (() -> Unit)?) {
+    private var startX = 0f
+    private var startY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var dragging = false
+
+    fun onTouch(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                startX = e.rawX; startY = e.rawY; lastX = e.rawX; lastY = e.rawY
+                dragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging && hypot(e.rawX - startX, e.rawY - startY) > slop) dragging = true
+                if (dragging) actions.drag(e.rawX - lastX, e.rawY - lastY)
+                lastX = e.rawX; lastY = e.rawY
+            }
+            MotionEvent.ACTION_UP -> if (dragging) actions.dragEnd() else onTap?.invoke()
+            MotionEvent.ACTION_CANCEL -> if (dragging) actions.dragEnd()
+            else -> return false
+        }
+        return true
     }
 }
 
-/** The grey line at the top: grab it to move the card anywhere. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun Modifier.windowDrag(actions: PanelActions, onTap: (() -> Unit)? = null): Modifier {
+    val slop = LocalViewConfiguration.current.touchSlop
+    val drag = remember(actions, slop, onTap) { WindowDrag(actions, slop, onTap) }
+    return pointerInteropFilter(onTouchEvent = drag::onTouch)
+}
+
+/** Top row: a wide grip to move the card anywhere, and a button to shrink it to the 文 bubble. */
 @Composable
 private fun DragHandle(actions: PanelActions) {
-    Box(Modifier.fillMaxWidth().height(18.dp).draggable(actions), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(width = 32.dp, height = 3.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
+    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(36.dp))
+        Box(Modifier.weight(1f).fillMaxHeight().windowDrag(actions), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(width = 40.dp, height = 4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
+        }
+        Mini("—", color = MaterialTheme.colorScheme.onSurfaceVariant, onClick = actions::toggleCollapse)
     }
 }
 
@@ -106,9 +147,8 @@ private fun Bubble(paused: Boolean, actions: PanelActions) {
     Surface(
         modifier = Modifier
             .padding(4.dp)
-            .size(44.dp)
-            .draggable(actions)
-            .clickable(onClick = actions::toggleCollapse),
+            .size(48.dp)
+            .windowDrag(actions, onTap = actions::toggleCollapse),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer,
         shadowElevation = 6.dp,
@@ -233,10 +273,10 @@ private fun Chat(entries: List<FeedEntry>, paused: Boolean, actions: PanelAction
     if (menu) Menu(paused, actions) { menu = false } else BottomRow(entries.size, index, entry, actions) { menu = true }
 }
 
-/** meta · dots · ⋯ · Translate. Empty space here also drags the card. */
+/** meta · dots · ⋯ · Translate. */
 @Composable
 private fun BottomRow(count: Int, index: Int, entry: FeedEntry?, actions: PanelActions, openMenu: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp).draggable(actions), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val done = entry?.state as? EntryState.Done
         val meta = listOfNotNull(done?.result?.tone, done?.elapsedMs?.let(::seconds)).joinToString(" · ")
         Text(
