@@ -14,8 +14,9 @@ sealed interface CompareState {
 }
 
 sealed interface Cached {
-    class Done(val result: ValidatedIncoming, val compare: CompareState) : Cached {
-        override fun toString(): String = "Done($result, $compare)"
+    /** [elapsedMs]: how long the request that produced it took (a number only, never text). */
+    class Done(val result: ValidatedIncoming, val compare: CompareState, val elapsedMs: Long? = null) : Cached {
+        override fun toString(): String = "Done($result, $compare, ${elapsedMs}ms)"
     }
     data class Failed(val reason: FailureReason, val at: Long) : Cached
 }

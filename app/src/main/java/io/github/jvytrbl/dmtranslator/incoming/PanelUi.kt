@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import io.github.jvytrbl.dmtranslator.core.incoming.CompareState
 import io.github.jvytrbl.dmtranslator.core.incoming.EntryState
 import io.github.jvytrbl.dmtranslator.core.incoming.FeedEntry
+import io.github.jvytrbl.dmtranslator.core.translate.FailureReason
+import io.github.jvytrbl.dmtranslator.core.translate.ProviderError
 import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
 import io.github.jvytrbl.dmtranslator.core.validate.SoftFlag
 import io.github.jvytrbl.dmtranslator.outgoing.ErrorBody
@@ -46,6 +48,7 @@ import io.github.jvytrbl.dmtranslator.outgoing.Note
 import io.github.jvytrbl.dmtranslator.outgoing.OutgoingUiState
 import io.github.jvytrbl.dmtranslator.outgoing.ReadyBody
 import io.github.jvytrbl.dmtranslator.outgoing.Working
+import io.github.jvytrbl.dmtranslator.outgoing.seconds
 
 private val Amber = Color(0xFFFFCF5C)
 private val AmberBg = Color(0xFF4A3A12)
@@ -163,7 +166,10 @@ private fun EntryView(e: FeedEntry, actions: PanelActions) {
         }
         is EntryState.Failed -> {
             Text("Couldn't translate this one", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
-            Row { Spacer(Modifier.weight(1f)); TranslateButton(actions) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Note(s.reason.explain()) }
+                TranslateButton(actions)
+            }
         }
         is EntryState.Done -> {
             val r = s.result
@@ -183,7 +189,8 @@ private fun EntryView(e: FeedEntry, actions: PanelActions) {
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
-                r.tone?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                val meta = listOfNotNull(r.tone, s.elapsedMs?.let(::seconds)).joinToString(" · ")
+                if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
                 if (hasMore) {
                     Text(
@@ -266,5 +273,19 @@ private fun MessageSection(notice: Notice, actions: PanelActions) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 4.dp)) {
         Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         TextButton(onClick = actions::closeReply) { Text("OK") }
+    }
+}
+
+private fun FailureReason.explain(): String = when (this) {
+    is FailureReason.Validation -> "The answer didn't pass the safety checks, so it's hidden. Retrying automatically."
+    is FailureReason.Provider -> when (error) {
+        ProviderError.RATE_LIMITED -> "Free-tier limit reached (too many requests). Retrying automatically."
+        ProviderError.NETWORK, ProviderError.TIMEOUT -> "No connection, or the service was too slow. Retrying automatically."
+        ProviderError.AUTH -> "The API key was rejected. Check it in DM Translator settings."
+        ProviderError.NOT_CONFIGURED -> "No API key available. Open DM Translator and save your key."
+        ProviderError.SERVER -> "The translation service had a problem. Retrying automatically."
+        ProviderError.BLOCKED -> "The service refused this message."
+        ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
+        ProviderError.MALFORMED_ENVELOPE -> "The request failed (${error.name.lowercase()}). Retrying automatically."
     }
 }

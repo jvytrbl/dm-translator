@@ -111,6 +111,7 @@ internal fun ReadyBody(s: OutgoingUiState.Ready, onUse: () -> Unit, onCancel: ()
     SelectionContainer {
         Text(s.translation.text, style = MaterialTheme.typography.headlineSmall)
     }
+    Note("Translated in ${seconds(s.elapsedMs)}")
     if (SoftFlag.LENGTH_RATIO in s.translation.flags) {
         Note("The length looks unusual for this translation. Check the meaning below before using it.")
     }
@@ -128,6 +129,7 @@ internal fun ReadyBody(s: OutgoingUiState.Ready, onUse: () -> Unit, onCancel: ()
             HorizontalDivider()
             val r = b.result.result
             Text("This says: ${r.translation}", style = MaterialTheme.typography.bodyLarge)
+            Note("Checked in ${seconds(b.elapsedMs)}")
             r.alternative?.let { Note("? Could also be read as: $it") }
             if (b.result.partial) Note("Only the first part of a long reply was checked.")
             if (SoftFlag.NOT_LIKELY_ENGLISH in r.flags) Note("The check result looks odd; read it with care.")
@@ -168,3 +170,5 @@ private fun OutgoingUiState.Error.message(): String = when (error) {
     OutgoingError.UNRELIABLE -> "Couldn't get a reliable translation, so nothing is shown."
     OutgoingError.OTHER -> "Something went wrong with the translation request. Try again, or run Test connection in settings."
 }
+
+internal fun seconds(ms: Long): String = "%.1f s".format(java.util.Locale.US, ms / 1000.0)

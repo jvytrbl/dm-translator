@@ -55,7 +55,8 @@ class IncomingFeedTest {
         assertTrue(entries.all { it.state is EntryState.Done })
         e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD))
         runCurrent()
-        assertEquals(1, e.calls.size)
+        // Newest first on its own, then the rest; nothing is sent again on the second scan.
+        assertEquals(listOf(listOf(Fixtures.TRANSLATOR_BAD), listOf(Fixtures.KHAYES)), e.calls)
     }
 
     @Test fun `only messages not yet translated are sent`() = runTest {
@@ -91,7 +92,40 @@ class IncomingFeedTest {
         assertEquals(10, shown.size)
         assertEquals("رسالة رقم 5", shown.first())
         assertEquals("رسالة رقم 14", shown.last())
-        assertEquals(10, e.calls.single().size)
+        assertEquals(listOf(listOf("رسالة رقم 14"), (5..13).map { "رسالة رقم $it" }), e.calls)
+    }
+
+    @Test fun `newest-first applies only when the newest message is still untranslated`() = runTest {
+        val e = Env(this)
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        e.feed.onScreen(cands(Fixtures.TRANSLATOR_BAD, Fixtures.LEARN_ARABIC, Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(listOf(listOf(Fixtures.KHAYES), listOf(Fixtures.TRANSLATOR_BAD, Fixtures.LEARN_ARABIC)), e.calls)
+    }
+
+    @Test fun `a failure is retried automatically after the cooldown without a new scan`() = runTest {
+        val e = Env(this, FeedConfig(failedRetryMs = 30_000))
+        e.respond = { b -> b.map { IncomingOutcome.Failed(it, FailureReason.Provider(ProviderError.TIMEOUT)) } }
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        e.respond = { b -> b.map { ok(it) } }
+        advanceTimeBy(29_000)
+        assertEquals(1, e.calls.size)
+        advanceTimeBy(2_000)
+        assertEquals(2, e.calls.size)
+        assertTrue(e.feed.entries.value.single().state is EntryState.Done)
+    }
+
+    @Test fun `the time each translation took is recorded`() = runTest {
+        val e = Env(this)
+        e.gate = CompletableDeferred()
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        advanceTimeBy(1_800)
+        e.gate!!.complete(Unit)
+        runCurrent()
+        assertEquals(1_800L, (e.feed.entries.value.single().state as EntryState.Done).elapsedMs)
     }
 
     @Test fun `a failure is shown and retried only after the cooldown`() = runTest {

@@ -1,5 +1,6 @@
 package io.github.jvytrbl.dmtranslator.outgoing
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.jvytrbl.dmtranslator.AppContainer
@@ -19,7 +20,7 @@ enum class OutgoingError { NO_KEY, EMPTY, TOO_LONG, RATE_LIMITED, AUTH, OFFLINE,
 sealed interface BackState {
     data object Off : BackState
     data object Checking : BackState
-    class Checked(val result: BackTranslation.Checked) : BackState
+    class Checked(val result: BackTranslation.Checked, val elapsedMs: Long) : BackState
     data object Unavailable : BackState
 }
 
@@ -27,7 +28,7 @@ sealed interface OutgoingUiState {
     data object Working : OutgoingUiState
 
     /** Holds only validated output: [ValidatedOutgoing] can't be built outside the validator. */
-    class Ready(val translation: ValidatedOutgoing, val back: BackState) : OutgoingUiState
+    class Ready(val translation: ValidatedOutgoing, val back: BackState, val elapsedMs: Long) : OutgoingUiState
 
     data class Error(val error: OutgoingError, val maxChars: Int? = null) : OutgoingUiState
 }
@@ -42,22 +43,28 @@ class ReplyTranslator(private val container: AppContainer) {
             emit(OutgoingUiState.Error(OutgoingError.NO_KEY))
             return
         }
+        val startedAt = SystemClock.elapsedRealtime()
         val translation = when (val out = service.translateOutgoing(text, target)) {
             is OutgoingOutcome.Translated -> out.result
             OutgoingOutcome.InputRejected.Empty -> return emit(OutgoingUiState.Error(OutgoingError.EMPTY))
             is OutgoingOutcome.InputRejected.TooLong -> return emit(OutgoingUiState.Error(OutgoingError.TOO_LONG, out.maxChars))
             is OutgoingOutcome.Failed -> return emit(OutgoingUiState.Error(out.reason.toError()))
         }
+        val elapsed = SystemClock.elapsedRealtime() - startedAt
         if (!container.settings.current().backTranslationEnabled) {
-            emit(OutgoingUiState.Ready(translation, BackState.Off))
+            emit(OutgoingUiState.Ready(translation, BackState.Off, elapsed))
             return
         }
-        emit(OutgoingUiState.Ready(translation, BackState.Checking))
-        val back = when (val b = service.backTranslate(translation)) {
-            is BackTranslation.Checked -> BackState.Checked(b)
+        emit(OutgoingUiState.Ready(translation, BackState.Checking, elapsed))
+        // The check runs on the other provider when its key is saved: each provider has its own
+        // 2-second request gap, so it doesn't wait behind the translation.
+        val checker = container.secondaryService()?.second ?: service
+        val backStart = SystemClock.elapsedRealtime()
+        val back = when (val b = checker.backTranslate(translation)) {
+            is BackTranslation.Checked -> BackState.Checked(b, SystemClock.elapsedRealtime() - backStart)
             is BackTranslation.Unavailable -> BackState.Unavailable
         }
-        emit(OutgoingUiState.Ready(translation, back))
+        emit(OutgoingUiState.Ready(translation, back, elapsed))
     }
 
     private fun FailureReason.toError(): OutgoingError = when (this) {
