@@ -31,6 +31,7 @@ class ConnectionTester(
     private val requestConfig: RequestConfig,
     private val gate: RequestGate,
     private val log: DiagnosticsLog = DiagnosticsLog.NONE,
+    private val quota: QuotaSink = QuotaSink.None,
 ) {
     suspend fun test(provider: TranslationProvider, modelId: String): ConnectionReport {
         val modelCheck = when (val list = provider.listModels()) {
@@ -41,7 +42,7 @@ class ConnectionTester(
         }
         if (modelCheck != ModelCheck.Found) return ConnectionReport(provider.id, modelCheck, TranslationCheck.NotRun)
 
-        val chain = ProviderChain(provider, null, gate, requestConfig, log)
+        val chain = ProviderChain(provider, null, gate, requestConfig, log, quota = quota)
         val service = TranslationService(chain, config, log)
         val candidates = InputPipeline(config).prepareIncoming(listOf(SAMPLE), arabiziEnabled = false)
         val check = when (val o = service.translateIncoming(candidates).single()) {

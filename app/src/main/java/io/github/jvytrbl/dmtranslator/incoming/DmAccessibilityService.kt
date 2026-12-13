@@ -36,7 +36,9 @@ import io.github.jvytrbl.dmtranslator.outgoing.OutgoingUiState
 import io.github.jvytrbl.dmtranslator.outgoing.ReplyTranslator
 import io.github.jvytrbl.dmtranslator.outgoing.toError
 import io.github.jvytrbl.dmtranslator.settings.AppSettings
+import io.github.jvytrbl.dmtranslator.core.usage.ProviderQuota
 import io.github.jvytrbl.dmtranslator.ui.label
+import io.github.jvytrbl.dmtranslator.ui.tickingNow
 import io.github.jvytrbl.dmtranslator.ui.theme.DmTranslatorTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -139,11 +141,15 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
             val reply by model.reply.collectAsStateWithLifecycle()
             val budget by container.budget.collectAsStateWithLifecycle(BudgetState.Off)
             val appSettings by container.settings.settings.collectAsStateWithLifecycle(AppSettings())
+            val quotaState by container.quota.state.collectAsStateWithLifecycle()
+            val now = tickingNow()
+            val quota = ProviderId.entries.filter { appSettings.hasKey(it) }
+                .map { it to (quotaState[it] ?: ProviderQuota()).level(now) }
             DmTranslatorTheme {
                 if (mode == ScreenMode.DM) {
-                    Panel(dmEntries, paused, collapsed, reply, appSettings.pronunciation, budget, this, allowSuggest = app.suggest)
+                    Panel(dmEntries, paused, collapsed, reply, appSettings.pronunciation, budget, this, allowSuggest = app.suggest, quota = quota)
                 } else {
-                    Panel(browseEntries, paused, !browseOpen, reply, appSettings.pronunciation, budget, this, browse)
+                    Panel(browseEntries, paused, !browseOpen, reply, appSettings.pronunciation, budget, this, browse, quota = quota)
                 }
             }
         }

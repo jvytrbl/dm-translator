@@ -25,7 +25,7 @@ object HttpClientFactory {
 internal val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
 internal sealed interface HttpOutcome {
-    class Response(val code: Int, val body: String, val retryAfterMs: Long?) : HttpOutcome {
+    class Response(val code: Int, val body: String, val retryAfterMs: Long?, val rate: RateHeaders? = null) : HttpOutcome {
         override fun toString(): String = "Response(code=$code)"
     }
 
@@ -49,7 +49,7 @@ internal suspend fun OkHttpClient.send(request: Request): HttpOutcome = withCont
                 } else {
                     null
                 }
-                HttpOutcome.Response(resp.code, body, retryAfter?.coerceIn(0, MAX_RETRY_AFTER_MS))
+                HttpOutcome.Response(resp.code, body, retryAfter?.coerceIn(0, MAX_RETRY_AFTER_MS), RateHeaders.parse { resp.header(it) })
             }
         }
     } catch (_: InterruptedIOException) {

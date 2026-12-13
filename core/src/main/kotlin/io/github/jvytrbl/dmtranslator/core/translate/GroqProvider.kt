@@ -57,9 +57,9 @@ class GroqProvider(
             is HttpOutcome.Response ->
                 if (out.code !in 200..299) {
                     usage.record(id, null)
-                    ProviderResult.Failure(errorForStatus(out.code), out.code, out.retryAfterMs)
+                    ProviderResult.Failure(errorForStatus(out.code), out.code, out.retryAfterMs, out.rate)
                 } else {
-                    parse(out.body)
+                    parse(out.body).withRate(out.rate)
                 }
         }
     }

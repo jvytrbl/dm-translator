@@ -76,7 +76,11 @@ import io.github.jvytrbl.dmtranslator.outgoing.OutgoingUiState
 import io.github.jvytrbl.dmtranslator.outgoing.ReadyBody
 import io.github.jvytrbl.dmtranslator.outgoing.Working
 import io.github.jvytrbl.dmtranslator.outgoing.label
+import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
+import io.github.jvytrbl.dmtranslator.core.usage.QuotaLevel
+import io.github.jvytrbl.dmtranslator.ui.QuotaDot
 import io.github.jvytrbl.dmtranslator.ui.compact
+import io.github.jvytrbl.dmtranslator.ui.label
 import io.github.jvytrbl.dmtranslator.outgoing.seconds
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
@@ -101,6 +105,8 @@ fun Panel(
     actions: PanelActions,
     browse: BrowseInfo? = null,
     allowSuggest: Boolean = true,
+    /** Rate-limit light per provider with a key, shown in the ⋯ menu. */
+    quota: List<Pair<ProviderId, QuotaLevel>> = emptyList(),
 ) {
     if (collapsed) {
         Bubble(paused, browse?.onScreen ?: 0, actions)
@@ -128,7 +134,7 @@ fun Panel(
                         is ReplyState.Suggest -> SuggestSection(r, actions)
                         ReplyState.Idle -> {
                             BudgetBanner(budget, actions)
-                            Chat(entries, paused, showPronunciation, actions, browse, allowSuggest)
+                            Chat(entries, paused, showPronunciation, actions, browse, allowSuggest, quota)
                         }
                     }
                 }
@@ -286,7 +292,7 @@ private fun ChatBubble(color: Color, shape: RoundedCornerShape, alignEnd: Boolea
 }
 
 @Composable
-private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: Boolean, actions: PanelActions, browse: BrowseInfo?, allowSuggest: Boolean) {
+private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: Boolean, actions: PanelActions, browse: BrowseInfo?, allowSuggest: Boolean, quota: List<Pair<ProviderId, QuotaLevel>>) {
     // null = follow the newest message; a new message always jumps back to it.
     var browsing by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -345,7 +351,7 @@ private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: B
             }
         }
     }
-    if (menu) Menu(paused, actions) { menu = false } else BottomRow(entries.size, index, entry, actions, browse, allowSuggest) { menu = true }
+    if (menu) Menu(paused, quota, actions) { menu = false } else BottomRow(entries.size, index, entry, actions, browse, allowSuggest) { menu = true }
 }
 
 @Composable
@@ -475,7 +481,8 @@ private fun Dots(count: Int, index: Int) {
 }
 
 @Composable
-private fun Menu(paused: Boolean, actions: PanelActions, close: () -> Unit) {
+private fun Menu(paused: Boolean, quota: List<Pair<ProviderId, QuotaLevel>>, actions: PanelActions, close: () -> Unit) {
+    if (quota.isNotEmpty()) QuotaStrip(quota)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             Mini(if (paused) "Resume" else "Pause") { actions.togglePause(); close() }
@@ -485,6 +492,31 @@ private fun Menu(paused: Boolean, actions: PanelActions, close: () -> Unit) {
             Mini("Settings") { close(); actions.openSettings() }
         }
         Mini("✕", color = MaterialTheme.colorScheme.onSurfaceVariant, onClick = close)
+    }
+}
+
+/** One dot per provider: green fine, yellow almost limited, red rate limited, grey no data. Details in Settings. */
+@Composable
+private fun QuotaStrip(quota: List<Pair<ProviderId, QuotaLevel>>) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp).horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        quota.forEach { (id, level) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                QuotaDot(level, size = 8)
+                Text(
+                    id.label() + when (level) {
+                        QuotaLevel.LOW -> " · almost"
+                        QuotaLevel.LIMITED -> " · limited"
+                        else -> ""
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
@@ -653,16 +685,22 @@ private fun MessageSection(notice: Notice, actions: PanelActions) {
 
 private fun FailureReason.explain(): String = when (this) {
     is FailureReason.Validation -> "The answer didn't pass the safety checks, so it's hidden. Retrying automatically."
-    is FailureReason.Provider -> when (error) {
-        ProviderError.RATE_LIMITED -> "Free-tier limit reached (too many requests). Retrying automatically."
-        ProviderError.NETWORK, ProviderError.TIMEOUT -> "No connection, or the service was too slow. Retrying automatically."
-        ProviderError.AUTH -> "The API key was rejected. Check it in DM Translator settings."
-        ProviderError.NOT_CONFIGURED -> "No API key available. Open DM Translator and save your key."
-        ProviderError.UNEXPECTED -> "Something went wrong in the app. Retrying automatically."
-        ProviderError.SERVER -> "The translation service had a problem. Retrying automatically."
-        ProviderError.BLOCKED -> "The service refused this message."
-        ProviderError.BUDGET_REACHED -> "Today's token budget is used up, so nothing was sent."
-        ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
-        ProviderError.MALFORMED_ENVELOPE -> "The request failed (${error.name.lowercase()}). Retrying automatically."
+    is FailureReason.Provider -> {
+        val who = provider?.let { "${it.label()}: " }.orEmpty()
+        val others = if (tried.size > 1) " (tried ${tried.joinToString { it.label() }})" else ""
+        who + error.explain() + others
     }
+}
+
+private fun ProviderError.explain(): String = when (this) {
+    ProviderError.RATE_LIMITED -> "Free-tier limit reached (too many requests). Retrying automatically."
+    ProviderError.NETWORK, ProviderError.TIMEOUT -> "No connection, or the service was too slow. Retrying automatically."
+    ProviderError.AUTH -> "The API key was rejected. Check it in DM Translator settings."
+    ProviderError.NOT_CONFIGURED -> "No API key available. Open DM Translator and save your key."
+    ProviderError.UNEXPECTED -> "Something went wrong in the app. Retrying automatically."
+    ProviderError.SERVER -> "The translation service had a problem. Retrying automatically."
+    ProviderError.BLOCKED -> "The service refused this message."
+    ProviderError.BUDGET_REACHED -> "Today's token budget is used up, so nothing was sent."
+    ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
+    ProviderError.MALFORMED_ENVELOPE -> "The request failed (${name.lowercase()}). Retrying automatically."
 }

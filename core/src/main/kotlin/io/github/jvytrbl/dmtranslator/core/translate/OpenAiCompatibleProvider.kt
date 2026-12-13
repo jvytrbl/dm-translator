@@ -59,6 +59,9 @@ class OpenAiSpec(
     }
 }
 
+/** OpenRouter's free-model requests for the current UTC day. */
+data class FreeDailyRequests(val limit: Long, val remaining: Long)
+
 /** Chat completions in the OpenAI format with a JSON schema answer, for Mistral and OpenRouter. */
 class OpenAiCompatibleProvider(
     private val spec: OpenAiSpec,
@@ -128,6 +131,27 @@ class OpenAiCompatibleProvider(
         val completion = u.long("completion_tokens") ?: return null
         val reasoning = ((u["completion_tokens_details"] as? JsonObject)?.long("reasoning_tokens") ?: 0L).coerceAtMost(completion)
         return TokenUsage(input = input, output = completion - reasoning, thinking = reasoning)
+    }
+
+    /**
+     * OpenRouter only: GET /api/v1/key -> data.free_model_daily_requests {limit, remaining, used}, the
+     * account's free-model requests per UTC day (OpenRouterTeam/typescript-sdk, getCurrentKey). Sends
+     * only the key, never message text. Null for other providers or on any failure.
+     */
+    suspend fun freeDailyRequests(): FreeDailyRequests? {
+        if (id != ProviderId.OPENROUTER || apiKey.isBlank()) return null
+        val url = baseUrl.newBuilder().addPathSegments("key").build()
+        val out = http.send(Request.Builder().url(url).header("Authorization", "Bearer $apiKey").get().build())
+        if (out !is HttpOutcome.Response || out.code !in 200..299) return null
+        val root = try {
+            Schemas.envelopeJson.parseToJsonElement(out.body) as? JsonObject
+        } catch (_: SerializationException) {
+            null
+        }
+        val free = ((root?.get("data") as? JsonObject)?.get("free_model_daily_requests") as? JsonObject) ?: return null
+        val limit = free.long("limit") ?: return null
+        val remaining = free.long("remaining") ?: return null
+        return FreeDailyRequests(limit = limit, remaining = remaining.coerceAtMost(limit))
     }
 
     override suspend fun listModels(): ModelListResult {

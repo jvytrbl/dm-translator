@@ -22,13 +22,19 @@ Gulf/Saudi Arabic, Chinese (Mandarin and Cantonese), Korean and Japanese:
 Translations come from Google Gemini (default), Groq, Mistral or OpenRouter, using your own API
 keys. Mistral and OpenRouter start with no model: save the key, tap **Test connection**, then tap a
 suggested model (Mistral lists Saba, built for Arabic, first; OpenRouter lists only free models).
-The backup provider is the first other one, in that order, that has a key and a model. Free tiers
-have daily limits and may use what you send to improve their models.
+If your primary fails (too many requests, rejected key, timeout, server error), every other provider
+with a key and a model is tried in turn, in that order, until one answers. A provider that answers
+"too many requests" (429) sits out for the time it asks for, or 2 minutes, and is skipped meanwhile.
+The **Rate limits** card in Settings shows each provider as green (fine), yellow (under 20% left),
+red (rate limited) or grey (no data): Groq reports requests left today and tokens left this minute,
+OpenRouter reports free requests left today (checked when Settings opens and on Test connection,
+sending only the key), and Gemini only says so once it's limited. The same dots are in the floating
+card's ⋯ menu. Free tiers have daily limits and may use what you send to improve their models.
 
 ## Privacy
 
 - Message text is sent only to the provider you configured (and to the other provider if you saved
-  its key, as a fallback). Free API tiers may use submitted text to improve their products.
+  their keys, as fallbacks). Free API tiers may use submitted text to improve their products.
 - To get the meaning right (for example "he" vs "it"), each request also carries the 4 lines just
   before the message on screen as background, including your own messages. They are not translated
   or stored.
@@ -176,7 +182,7 @@ The **Release** workflow runs the unit tests, builds a signed APK named
 | "App not installed" / package conflict | An old build signed with another key is installed; uninstall it once |
 | The bar doesn't appear | Check the service is still on (updates can switch it off); in chats the card is always on; elsewhere the 文 bubble shows only when Arabic, Chinese, Korean or Japanese text is on screen |
 | Messages stop being detected after an Instagram update | Instagram changed its screen layout; open an issue with a screenshot |
-| "Free-tier limit reached" / 429 | Wait a minute; add a Groq key as fallback; keep quick mode on |
+| "Free-tier limit reached" / 429 | Check **Rate limits** in Settings; add another provider's key as fallback; keep quick mode on; turn pronunciation off |
 | "The API key was rejected" | Re-enter the key in settings and run **Test connection** |
 | Translations are slow | The time per message shows on the bar; try Groq as primary provider |
 

@@ -9,7 +9,9 @@ import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.core.translate.RequestGate
 import io.github.jvytrbl.dmtranslator.core.translate.ResponseKind
 import kotlinx.coroutines.delay
+import io.github.jvytrbl.dmtranslator.core.translate.QuotaSink
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,27 +75,44 @@ class ProviderChainTest {
         assertTrue(e.gemini.callTimes[1] - e.gemini.callTimes[0] >= cfg.retryBackoffMs)
     }
 
-    @Test fun `timeout is retried once on the same provider, then fails without fallback`() = runTest {
+    @Test fun `timeout moves straight on to the next provider without a retry`() = runTest {
         val e = Env(this, cfg, withFallback = true)
+        e.gemini.fail(ProviderError.TIMEOUT)
+        e.groq.succeed("ok")
+        assertEquals(ProviderId.GROQ, (e.chain.complete(req) as ChainResult.Success).provider)
+        assertEquals(1, e.gemini.requests.size)
+    }
+
+    @Test fun `timeout on the last provider is retried once, then fails`() = runTest {
+        val e = Env(this, cfg, withFallback = false)
         e.gemini.fail(ProviderError.TIMEOUT).fail(ProviderError.TIMEOUT)
         assertEquals(ProviderError.TIMEOUT, (e.chain.complete(req) as ChainResult.Failure).error)
         assertEquals(2, e.gemini.requests.size)
-        assertEquals(0, e.groq.requests.size)
     }
 
-    @Test fun `auth error is neither retried nor sent to the fallback`() = runTest {
+    @Test fun `auth error is not retried but moves on to the next provider`() = runTest {
         val e = Env(this, cfg, withFallback = true)
+        e.gemini.fail(ProviderError.AUTH, 401)
+        e.groq.succeed("ok")
+        assertEquals(ProviderId.GROQ, (e.chain.complete(req) as ChainResult.Success).provider)
+        assertEquals(1, e.gemini.requests.size)
+    }
+
+    @Test fun `auth error on the only provider is not retried`() = runTest {
+        val e = Env(this, cfg, withFallback = false)
         e.gemini.fail(ProviderError.AUTH, 401)
         assertEquals(ProviderError.AUTH, (e.chain.complete(req) as ChainResult.Failure).error)
         assertEquals(1, e.gemini.requests.size)
-        assertEquals(0, e.groq.requests.size)
     }
 
     @Test fun `both providers failing returns the fallback's error`() = runTest {
         val e = Env(this, cfg, withFallback = true)
         e.gemini.fail(ProviderError.SERVER, 500)
         e.groq.fail(ProviderError.RATE_LIMITED, 429, retryAfterMs = 60_000)
-        assertEquals(ProviderError.RATE_LIMITED, (e.chain.complete(req) as ChainResult.Failure).error)
+        val r = e.chain.complete(req) as ChainResult.Failure
+        assertEquals(ProviderError.RATE_LIMITED, r.error)
+        assertEquals(ProviderId.GROQ, r.provider)
+        assertEquals(listOf(ProviderId.GEMINI, ProviderId.GROQ), r.tried)
     }
 
     @Test fun `minimum interval between requests to the same provider is enforced`() = runTest {
@@ -112,5 +131,79 @@ class ProviderChainTest {
         e.chain.complete(req)
         assertEquals(1, e.gemini.requests.size)
         assertEquals(2, e.groq.requests.size)
+    }
+
+    private class Chain3(scope: TestScope, cfg: RequestConfig) {
+        val now: () -> Long = { scope.testScheduler.currentTime }
+        val gate = RequestGate(cfg.minIntervalMs, now) { delay(it) }
+        val gemini = FakeProvider(ProviderId.GEMINI, now)
+        val groq = FakeProvider(ProviderId.GROQ, now)
+        val openrouter = FakeProvider(ProviderId.OPENROUTER, now)
+        val cooldowns = mutableListOf<Pair<ProviderId, Long?>>()
+        val chain = ProviderChain(
+            listOf(gemini, groq, openrouter), gate, cfg, now = now, sleep = { delay(it) },
+            quota = QuotaSink { id, _, cooldown -> cooldowns += id to cooldown },
+        )
+    }
+
+    @Test fun `every provider is tried in turn until one answers`() = runTest {
+        val e = Chain3(this, cfg)
+        e.gemini.fail(ProviderError.RATE_LIMITED, 429, retryAfterMs = 60_000)
+        e.groq.fail(ProviderError.AUTH, 401)
+        e.openrouter.succeed("ok")
+        assertEquals(ProviderId.OPENROUTER, (e.chain.complete(req) as ChainResult.Success).provider)
+    }
+
+    @Test fun `when all fail a rejected key is the error shown, with every provider tried`() = runTest {
+        val e = Chain3(this, cfg)
+        e.gemini.fail(ProviderError.RATE_LIMITED, 429, retryAfterMs = 60_000)
+        e.groq.fail(ProviderError.AUTH, 401)
+        e.openrouter.fail(ProviderError.SERVER, 503).fail(ProviderError.SERVER, 503)
+        val r = e.chain.complete(req) as ChainResult.Failure
+        assertEquals(ProviderError.AUTH, r.error)
+        assertEquals(ProviderId.GROQ, r.provider)
+        assertEquals(listOf(ProviderId.GEMINI, ProviderId.GROQ, ProviderId.OPENROUTER), r.tried)
+    }
+
+    @Test fun `a 429 without Retry-After cools the provider down for the default time`() = runTest {
+        val e = Chain3(this, cfg)
+        e.gemini.fail(ProviderError.RATE_LIMITED, 429)
+        e.groq.succeed("1").succeed("2")
+        e.chain.complete(req)
+        assertEquals(ProviderId.GEMINI to cfg.defaultRateLimitBlockMs, e.cooldowns.first())
+        advanceTimeBy(cfg.defaultRateLimitBlockMs - 5_000)
+        e.chain.complete(req)
+        assertEquals(1, e.gemini.requests.size)
+    }
+
+    @Test fun `a provider is used again once its cooldown is over`() = runTest {
+        val e = Chain3(this, cfg)
+        e.gemini.fail(ProviderError.RATE_LIMITED, 429, retryAfterMs = 30_000).succeed("back")
+        e.groq.succeed("1")
+        e.chain.complete(req)
+        advanceTimeBy(31_000)
+        assertEquals(ProviderId.GEMINI, (e.chain.complete(req) as ChainResult.Success).provider)
+    }
+
+    @Test fun `providers in cooldown go to the back of the line`() = runTest {
+        val e = Chain3(this, cfg)
+        e.gemini.fail(ProviderError.RATE_LIMITED, 429, retryAfterMs = 600_000)
+        e.groq.fail(ProviderError.RATE_LIMITED, 429, retryAfterMs = 600_000)
+        e.openrouter.succeed("1").succeed("2")
+        e.chain.complete(req)
+        assertEquals(ProviderId.OPENROUTER, (e.chain.complete(req) as ChainResult.Success).provider)
+        assertEquals(1, e.gemini.requests.size)
+        assertEquals(1, e.groq.requests.size)
+    }
+
+    @Test fun `when every provider is cooling down nothing is sent`() = runTest {
+        val e = Chain3(this, cfg)
+        e.gemini.fail(ProviderError.RATE_LIMITED, 429, retryAfterMs = 600_000)
+        e.groq.fail(ProviderError.RATE_LIMITED, 429, retryAfterMs = 600_000)
+        e.openrouter.fail(ProviderError.RATE_LIMITED, 429, retryAfterMs = 600_000)
+        e.chain.complete(req)
+        val r = e.chain.complete(req) as ChainResult.Failure
+        assertEquals(ProviderError.RATE_LIMITED, r.error)
+        assertEquals(3, e.gemini.requests.size + e.groq.requests.size + e.openrouter.requests.size)
     }
 }

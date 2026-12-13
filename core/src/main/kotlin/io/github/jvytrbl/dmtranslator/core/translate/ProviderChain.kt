@@ -40,18 +40,27 @@ sealed interface ChainResult {
         override fun toString(): String = "Success(provider=$provider, len=${raw.length})"
     }
 
-    data class Failure(val error: ProviderError, val httpStatus: Int? = null) : ChainResult
+    /**
+     * Every provider failed. [error] and [provider] are the one to show (a rejected key first, since
+     * only the user can fix it; otherwise the last one tried); [tried] lists each provider tried, in order.
+     */
+    data class Failure(
+        val error: ProviderError,
+        val httpStatus: Int? = null,
+        val provider: ProviderId? = null,
+        val tried: List<ProviderId> = emptyList(),
+    ) : ChainResult
 }
 
 /**
- * Primary provider with an optional fallback.
- * - 429 / 5xx on the primary: go to the fallback if there is one.
- * - Timeout / network / 5xx without fallback: one retry after backoff.
- * - 429 without fallback: honour Retry-After if it is short, then one retry; otherwise fail fast.
+ * Tries each provider in turn until one answers: the primary first, then the others in order.
+ * - Any failure moves on to the next provider; a provider in cooldown after a 429 goes to the back.
+ * - On the last provider only: timeout / network / 5xx get one retry after backoff, and a 429 with a
+ *   short Retry-After is waited out and retried once; a long one fails fast.
+ * - A 429 puts that provider in cooldown for its Retry-After, or [RequestConfig.defaultRateLimitBlockMs].
  */
 class ProviderChain(
-    private val primary: TranslationProvider,
-    private val fallback: TranslationProvider?,
+    private val providers: List<TranslationProvider>,
     private val gate: RequestGate,
     private val config: RequestConfig,
     private val log: DiagnosticsLog = DiagnosticsLog.NONE,
@@ -59,51 +68,53 @@ class ProviderChain(
     private val sleep: suspend (Long) -> Unit = { delay(it) },
     /** False once the daily token budget is used up: then nothing is sent to any provider. */
     private val budgetAllows: suspend () -> Boolean = { true },
+    private val quota: QuotaSink = QuotaSink.None,
 ) {
+    constructor(
+        primary: TranslationProvider,
+        fallback: TranslationProvider?,
+        gate: RequestGate,
+        config: RequestConfig,
+        log: DiagnosticsLog = DiagnosticsLog.NONE,
+        now: () -> Long = { System.nanoTime() / 1_000_000 },
+        sleep: suspend (Long) -> Unit = { delay(it) },
+        budgetAllows: suspend () -> Boolean = { true },
+        quota: QuotaSink = QuotaSink.None,
+    ) : this(listOfNotNull(primary, fallback), gate, config, log, now, sleep, budgetAllows, quota)
+
     suspend fun complete(request: LlmRequest): ChainResult {
         if (!budgetAllows()) {
             log.log(LogEvent.GAVE_UP, reason = ProviderError.BUDGET_REACHED)
             return ChainResult.Failure(ProviderError.BUDGET_REACHED)
         }
-        val fb = fallback
-        if (fb != null && gate.blockedForMs(primary.id) > 0) {
-            log.log(LogEvent.FALLBACK, fb.id, reason = ProviderError.RATE_LIMITED)
-            return callFallback(fb, request)
+        val (open, cooling) = providers.distinctBy { it.id }.partition { gate.blockedForMs(it.id) == 0L }
+        val order = open + cooling
+        val failures = ArrayList<Pair<ProviderId, ProviderResult.Failure>>()
+        for ((i, p) in order.withIndex()) {
+            if (i > 0) log.log(LogEvent.FALLBACK, p.id, reason = failures.last().second.error)
+            when (val r = callWithRetry(p, request, hasNext = i < order.lastIndex)) {
+                is ProviderResult.Success -> return ChainResult.Success(r.raw, p.id)
+                is ProviderResult.Failure -> failures += p.id to r
+            }
         }
-        return when (val first = callWithRetry(primary, request, hasFallback = fb != null)) {
-            is ProviderResult.Success -> ChainResult.Success(first.raw, primary.id)
-            is ProviderResult.Failure ->
-                if (fb != null && first.error in FALLBACK_ON) {
-                    log.log(LogEvent.FALLBACK, fb.id, reason = first.error)
-                    callFallback(fb, request)
-                } else {
-                    ChainResult.Failure(first.error, first.httpStatus)
-                }
-        }
+        val (id, shown) = failures.firstOrNull { it.second.error == ProviderError.AUTH } ?: failures.lastOrNull()
+            ?: return ChainResult.Failure(ProviderError.NOT_CONFIGURED)
+        return ChainResult.Failure(shown.error, shown.httpStatus, id, failures.map { it.first })
     }
 
-    private suspend fun callFallback(fb: TranslationProvider, request: LlmRequest): ChainResult =
-        when (val r = callWithRetry(fb, request, hasFallback = false)) {
-            is ProviderResult.Success -> ChainResult.Success(r.raw, fb.id)
-            is ProviderResult.Failure -> ChainResult.Failure(r.error, r.httpStatus)
-        }
-
-    private suspend fun callWithRetry(p: TranslationProvider, request: LlmRequest, hasFallback: Boolean): ProviderResult {
+    private suspend fun callWithRetry(p: TranslationProvider, request: LlmRequest, hasNext: Boolean): ProviderResult {
         val blocked = gate.blockedForMs(p.id)
         if (blocked > 0) {
-            if (blocked > config.maxRetryAfterWaitMs) return ProviderResult.Failure(ProviderError.RATE_LIMITED)
+            if (hasNext || blocked > config.maxRetryAfterWaitMs) return ProviderResult.Failure(ProviderError.RATE_LIMITED)
             sleep(blocked)
         }
         val r = once(p, request)
-        if (r !is ProviderResult.Failure) return r
+        if (r !is ProviderResult.Failure || hasNext) return r
         return when (r.error) {
-            ProviderError.TIMEOUT, ProviderError.NETWORK -> retryAfter(p, request, config.retryBackoffMs, r)
-            ProviderError.SERVER -> if (hasFallback) r else retryAfter(p, request, config.retryBackoffMs, r)
+            ProviderError.TIMEOUT, ProviderError.NETWORK, ProviderError.SERVER -> retryAfter(p, request, config.retryBackoffMs, r)
             ProviderError.RATE_LIMITED -> {
                 val wait = r.retryAfterMs ?: config.defaultRateLimitBlockMs
-                gate.block(p.id, wait)
-                log.log(LogEvent.RATE_LIMIT_BLOCK, p.id, httpStatus = r.httpStatus)
-                if (!hasFallback && wait <= config.maxRetryAfterWaitMs) retryAfter(p, request, wait, r) else r
+                if (wait <= config.maxRetryAfterWaitMs) retryAfter(p, request, wait, r) else r
             }
             else -> r
         }
@@ -119,11 +130,16 @@ class ProviderChain(
         gate.awaitTurn(p.id)
         log.log(LogEvent.REQUEST, p.id, reason = request.kind)
         val r = p.complete(request)
-        if (r is ProviderResult.Failure) log.log(LogEvent.REQUEST_FAILED, p.id, reason = r.error, httpStatus = r.httpStatus)
+        var cooldown: Long? = null
+        if (r is ProviderResult.Failure) {
+            log.log(LogEvent.REQUEST_FAILED, p.id, reason = r.error, httpStatus = r.httpStatus)
+            if (r.error == ProviderError.RATE_LIMITED) {
+                cooldown = r.retryAfterMs ?: config.defaultRateLimitBlockMs
+                gate.block(p.id, cooldown)
+                log.log(LogEvent.RATE_LIMIT_BLOCK, p.id, httpStatus = r.httpStatus)
+            }
+        }
+        quota.record(p.id, r, cooldown)
         return r
-    }
-
-    private companion object {
-        val FALLBACK_ON = setOf(ProviderError.RATE_LIMITED, ProviderError.SERVER)
     }
 }

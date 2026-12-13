@@ -72,10 +72,16 @@ data class RequestConfig(
     val readTimeoutMs: Long = 20_000,
     val callTimeoutMs: Long = 45_000,
     val retryBackoffMs: Long = 1_000,
-    /** Default block after a 429 that carries no Retry-After header. */
-    val defaultRateLimitBlockMs: Long = 10_000,
+    /** Cooldown after a 429 that carries no Retry-After: the provider is skipped for this long. */
+    val defaultRateLimitBlockMs: Long = 120_000,
     /** Longest Retry-After we will wait for when no fallback provider exists. */
     val maxRetryAfterWaitMs: Long = 15_000,
+)
+
+/** When the rate-limit tracker calls a provider "almost limited". */
+data class QuotaConfig(
+    /** Yellow when less than this share of today's requests or this minute's tokens is left. */
+    val warnFraction: Double = 0.2,
 )
 
 /** Limits for the incoming panel. */

@@ -28,6 +28,23 @@ fun interface UsageSink {
     }
 }
 
+internal fun ProviderResult.withRate(rate: RateHeaders?): ProviderResult = when (this) {
+    is ProviderResult.Success -> ProviderResult.Success(raw, rate)
+    is ProviderResult.Failure -> copy(rate = rate)
+}
+
+/**
+ * Receives every result that came back from a provider, for the quota tracker. [cooldownMs] is set
+ * when the chain stopped using that provider for a while after a 429. Numbers only, never text.
+ */
+fun interface QuotaSink {
+    fun record(provider: ProviderId, result: ProviderResult, cooldownMs: Long?)
+
+    companion object {
+        val None = QuotaSink { _, _, _ -> }
+    }
+}
+
 internal fun JsonObject.long(name: String): Long? = (this[name] as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 }
 
 enum class ProviderError {
@@ -45,11 +62,19 @@ class LlmRequest(val systemPrompt: String, val userContent: String, val kind: Re
 
 sealed interface ProviderResult {
     /** [raw] is unvalidated model output: it must go through OutputValidator before use. */
-    class Success(val raw: String) : ProviderResult {
+    class Success(val raw: String, override val rate: RateHeaders? = null) : ProviderResult {
         override fun toString(): String = "Success(len=${raw.length})"
     }
 
-    data class Failure(val error: ProviderError, val httpStatus: Int? = null, val retryAfterMs: Long? = null) : ProviderResult
+    data class Failure(
+        val error: ProviderError,
+        val httpStatus: Int? = null,
+        val retryAfterMs: Long? = null,
+        override val rate: RateHeaders? = null,
+    ) : ProviderResult
+
+    /** Quota numbers the provider reported with this answer (Groq only), or null. */
+    val rate: RateHeaders?
 }
 
 sealed interface ModelListResult {

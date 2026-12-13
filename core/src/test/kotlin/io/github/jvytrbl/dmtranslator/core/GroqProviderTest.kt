@@ -111,4 +111,36 @@ class GroqProviderTest {
         GroqProvider(http.client(), "gsk-test", "openai/gpt-oss-20b", usage = sink).complete(LlmRequest("s", "u", ResponseKind.INCOMING))
         assertEquals(listOf(ProviderId.GROQ to null), sink.calls)
     }
+
+    @Test fun `rate-limit headers come back with the answer`() = runTest {
+        http.enqueue(
+            200,
+            """{"choices":[{"message":{"content":"{\"text\":\"hi\"}"}}]}""",
+            mapOf(
+                "x-ratelimit-remaining-requests" to "980",
+                "x-ratelimit-limit-requests" to "1000",
+                "x-ratelimit-reset-requests" to "2m59.56s",
+                "x-ratelimit-remaining-tokens" to "5000",
+                "x-ratelimit-reset-tokens" to "7.66s",
+            ),
+        )
+        val rate = (provider.complete(LlmRequest("s", "u", ResponseKind.INCOMING)) as ProviderResult.Success).rate!!
+        assertEquals(980L, rate.requestsLeft)
+        assertEquals(1000L, rate.requestsLimit)
+        assertEquals(179_560L, rate.requestsResetMs)
+        assertEquals(5000L, rate.tokensLeft)
+        assertNull(rate.tokensLimit)
+        assertEquals(7_660L, rate.tokensResetMs)
+    }
+
+    @Test fun `rate-limit headers also come back with a 429`() = runTest {
+        http.enqueue(429, "{}", mapOf("Retry-After" to "3", "x-ratelimit-remaining-requests" to "0"))
+        val f = provider.complete(LlmRequest("s", "u", ResponseKind.INCOMING)) as ProviderResult.Failure
+        assertEquals(0L, f.rate!!.requestsLeft)
+    }
+
+    @Test fun `no rate-limit headers means no rate info`() = runTest {
+        http.enqueue(200, """{"choices":[{"message":{"content":"{\"text\":\"hi\"}"}}]}""")
+        assertNull((provider.complete(LlmRequest("s", "u", ResponseKind.INCOMING)) as ProviderResult.Success).rate)
+    }
 }

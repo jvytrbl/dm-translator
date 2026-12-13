@@ -65,7 +65,10 @@ fun SettingsScreen(vm: SettingsViewModel) {
     val usage by vm.usage.collectAsStateWithLifecycle()
     val budget by vm.budget.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val quota by vm.quota.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) { vm.refreshQuota() }
 
     LaunchedEffect(message) {
         message?.let {
@@ -87,6 +90,7 @@ fun SettingsScreen(vm: SettingsViewModel) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            RateLimitCard(quota, ProviderId.entries.filter { s.hasKey(it) })
             UsageCard(usage, budget, s.dailyTokenLimit, vm)
             SetupSection(s)
             KeyCard(ProviderId.GEMINI, s.hasGeminiKey, required = true, vm)

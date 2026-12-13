@@ -17,9 +17,12 @@ import io.github.jvytrbl.dmtranslator.core.validate.ValidatedSuggestion
 import io.github.jvytrbl.dmtranslator.core.validate.ValidationFailure
 
 sealed interface FailureReason {
-    data class Provider(val error: ProviderError) : FailureReason
+    /** [provider]: the one whose error is shown; [tried]: every provider tried, in order (empty if unknown). */
+    data class Provider(val error: ProviderError, val provider: ProviderId? = null, val tried: List<ProviderId> = emptyList()) : FailureReason
     data class Validation(val failure: ValidationFailure) : FailureReason
 }
+
+internal fun ChainResult.Failure.reason() = FailureReason.Provider(error, provider, tried)
 
 sealed interface IncomingOutcome {
     val candidate: IncomingCandidate
@@ -91,7 +94,7 @@ class TranslationService(
 ) {
 
     private sealed interface OutgoingAttempt {
-        data class ProviderFailed(val error: ProviderError) : OutgoingAttempt
+        data class ProviderFailed(val reason: FailureReason.Provider) : OutgoingAttempt
         class Ok(val valid: OutgoingValidation.Valid) : OutgoingAttempt
         data class Rejected(val reason: ValidationFailure) : OutgoingAttempt
     }
@@ -99,13 +102,13 @@ class TranslationService(
     private fun OutgoingValidation.Rejected.asAttempt(): OutgoingAttempt = OutgoingAttempt.Rejected(reason)
 
     private fun OutgoingAttempt.toOutcome(): OutgoingOutcome = when (this) {
-        is OutgoingAttempt.ProviderFailed -> OutgoingOutcome.Failed(FailureReason.Provider(error))
+        is OutgoingAttempt.ProviderFailed -> OutgoingOutcome.Failed(reason)
         is OutgoingAttempt.Ok -> OutgoingOutcome.Translated(valid.result)
         is OutgoingAttempt.Rejected -> OutgoingOutcome.Failed(FailureReason.Validation(reason))
     }
 
     private sealed interface Attempt {
-        data class ProviderFailed(val error: ProviderError) : Attempt
+        data class ProviderFailed(val reason: FailureReason.Provider) : Attempt
         data class Validated(val validation: IncomingValidation) : Attempt
     }
 
@@ -138,7 +141,7 @@ class TranslationService(
 
         val prompt = Prompts.incomingSystem(quick, romanize)
         when (val first = attemptIncoming(sent, null, prompt, context)) {
-            is Attempt.ProviderFailed -> failAll(candidateById.keys, FailureReason.Provider(first.error))
+            is Attempt.ProviderFailed -> failAll(candidateById.keys, first.reason)
             is Attempt.Validated -> when (val v = first.validation) {
                 is IncomingValidation.BatchRejected -> {
                     log.log(LogEvent.VALIDATION_FAILED, ids = sent.map { it.id }, reason = v.reason)
@@ -174,7 +177,7 @@ class TranslationService(
         val ids = subset.map { it.id }
         when (val second = attemptIncoming(subset, correction, prompt, context)) {
             is Attempt.ProviderFailed ->
-                if (previous.isEmpty()) failAll(ids, FailureReason.Provider(second.error))
+                if (previous.isEmpty()) failAll(ids, second.reason)
                 else previous.forEach { (id, r) -> failAll(listOf(id), FailureReason.Validation(r)) }
             is Attempt.Validated -> when (val v = second.validation) {
                 is IncomingValidation.BatchRejected -> failAll(ids, FailureReason.Validation(v.reason))
@@ -189,7 +192,7 @@ class TranslationService(
     private suspend fun attemptIncoming(sent: List<SentMessage>, correction: ValidationFailure?, system: String, context: List<String>): Attempt {
         val request = LlmRequest(system, prompts.incomingUser(sent, correction, context), ResponseKind.INCOMING)
         return when (val r = chain.complete(request)) {
-            is ChainResult.Failure -> Attempt.ProviderFailed(r.error)
+            is ChainResult.Failure -> Attempt.ProviderFailed(r.reason())
             is ChainResult.Success -> Attempt.Validated(validator.validateIncoming(r.raw, sent))
         }
     }
@@ -212,7 +215,7 @@ class TranslationService(
     private suspend fun attemptOutgoing(text: String, target: TargetLang, correction: ValidationFailure?): OutgoingAttempt {
         val request = LlmRequest(Prompts.outgoingSystem(target), prompts.outgoingUser(text, target, correction), ResponseKind.OUTGOING)
         return when (val r = chain.complete(request)) {
-            is ChainResult.Failure -> OutgoingAttempt.ProviderFailed(r.error)
+            is ChainResult.Failure -> OutgoingAttempt.ProviderFailed(r.reason())
             is ChainResult.Success -> when (val v = validator.validateOutgoing(r.raw, text, target)) {
                 is OutgoingValidation.Valid -> OutgoingAttempt.Ok(v)
                 is OutgoingValidation.Rejected -> v.asAttempt()
@@ -242,7 +245,7 @@ class TranslationService(
             ResponseKind.SUGGEST,
         )
         return when (val r = chain.complete(request)) {
-            is ChainResult.Failure -> SuggestOutcome.Failed(FailureReason.Provider(r.error))
+            is ChainResult.Failure -> SuggestOutcome.Failed(r.reason())
             is ChainResult.Success -> when (val v = validator.validateSuggestions(r.raw, target)) {
                 is SuggestValidation.Valid -> SuggestOutcome.Suggested(v.replies)
                 is SuggestValidation.Rejected -> {

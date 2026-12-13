@@ -18,6 +18,7 @@ import io.github.jvytrbl.dmtranslator.core.translate.UsageSink
 import io.github.jvytrbl.dmtranslator.core.usage.Budget
 import io.github.jvytrbl.dmtranslator.core.usage.BudgetState
 import io.github.jvytrbl.dmtranslator.core.usage.DayUsage
+import io.github.jvytrbl.dmtranslator.core.usage.QuotaTracker
 import io.github.jvytrbl.dmtranslator.log.AndroidDiagnosticsLog
 import io.github.jvytrbl.dmtranslator.security.KeystoreCipher
 import io.github.jvytrbl.dmtranslator.settings.AppSettings
@@ -65,7 +66,21 @@ class AppContainer(app: Application) {
 
     private val budgetAllows: suspend () -> Boolean = { budgetState(settings.current(), usage.days.first()).allowsRequests }
 
-    val connectionTester = ConnectionTester(validationConfig, requestConfig, gate, log)
+    /** Rate-limit status per provider, for the Settings table and the panel's dots. Memory only. */
+    val quota = QuotaTracker()
+
+    val connectionTester = ConnectionTester(validationConfig, requestConfig, gate, log, quota)
+
+    /**
+     * Asks OpenRouter how many free-model requests are left today (sends only the key). Called when
+     * Settings opens and on Test connection; between those the tracker counts down by itself.
+     */
+    suspend fun refreshQuota() {
+        val s = settings.current()
+        if (!s.hasKey(ProviderId.OPENROUTER)) return
+        val p = provider(ProviderId.OPENROUTER, s) as? OpenAiCompatibleProvider ?: return
+        p.freeDailyRequests()?.let { quota.setFreeDaily(ProviderId.OPENROUTER, it) }
+    }
 
     suspend fun provider(id: ProviderId, current: AppSettings? = null): TranslationProvider? {
         val s = current ?: settings.current()
@@ -78,15 +93,23 @@ class AppContainer(app: Application) {
         }
     }
 
-    /** The backup: the first other provider (in [ProviderId] order) with a key and a model. */
+    /** Every provider with a key and a model: the primary first, then the others in [ProviderId] order. */
+    private fun chainFor(s: AppSettings): List<ProviderId> =
+        listOf(s.primary) + ProviderId.entries.filter { it != s.primary && s.ready(it) }
+
+    /** The backup for the side-by-side check: the first other provider (in [ProviderId] order) with a key and a model. */
     private fun backupFor(s: AppSettings): ProviderId? = ProviderId.entries.firstOrNull { it != s.primary && s.ready(it) }
 
-    /** Primary from settings; [backupFor] takes over on 429 or a 5xx error. */
+    /** Primary from settings, then every other ready provider in turn if it fails ([chainFor]). */
     suspend fun translationService(): TranslationService? {
         val s = settings.current()
-        val primary = provider(s.primary, s) ?: return null
-        val fallback = backupFor(s)?.let { provider(it, s) }
-        return TranslationService(ProviderChain(primary, fallback, gate, requestConfig, log, budgetAllows = budgetAllows), validationConfig, log)
+        if (provider(s.primary, s) == null) return null
+        val providers = chainFor(s).mapNotNull { provider(it, s) }
+        return TranslationService(
+            ProviderChain(providers, gate, requestConfig, log, budgetAllows = budgetAllows, quota = quota),
+            validationConfig,
+            log,
+        )
     }
 
     /** The backup provider on its own (no fallback), for the optional side-by-side check. */
@@ -94,6 +117,6 @@ class AppContainer(app: Application) {
         val s = settings.current()
         val other = backupFor(s) ?: return null
         val provider = provider(other, s) ?: return null
-        return other to TranslationService(ProviderChain(provider, null, gate, requestConfig, log, budgetAllows = budgetAllows), validationConfig, log)
+        return other to TranslationService(ProviderChain(provider, null, gate, requestConfig, log, budgetAllows = budgetAllows, quota = quota), validationConfig, log)
     }
 }

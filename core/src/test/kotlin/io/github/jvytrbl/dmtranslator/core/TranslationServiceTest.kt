@@ -112,7 +112,7 @@ class TranslationServiceTest {
         val e = Env(this)
         e.gemini.fail(ProviderError.AUTH, 401)
         val out = e.service.translateIncoming(candidates(Fixtures.KHAYES))
-        assertEquals(FailureReason.Provider(ProviderError.AUTH), (out.single() as IncomingOutcome.Failed).reason)
+        assertEquals(FailureReason.Provider(ProviderError.AUTH, ProviderId.GEMINI, listOf(ProviderId.GEMINI)), (out.single() as IncomingOutcome.Failed).reason)
         assertEquals(1, e.gemini.requests.size)
     }
 
@@ -211,7 +211,7 @@ class TranslationServiceTest {
         val e = Env(this)
         val out = e.outgoing("نشوفك بكرة")
         e.gemini.fail(ProviderError.AUTH, 401)
-        assertEquals(BackTranslation.Unavailable(FailureReason.Provider(ProviderError.AUTH)), e.service.backTranslate(out))
+        assertEquals(BackTranslation.Unavailable(FailureReason.Provider(ProviderError.AUTH, ProviderId.GEMINI, listOf(ProviderId.GEMINI))), e.service.backTranslate(out))
     }
 
     @Test fun `back-translation of a reply longer than the message cap is marked partial`() = runTest {

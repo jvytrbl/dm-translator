@@ -1,5 +1,6 @@
 package io.github.jvytrbl.dmtranslator.core
 
+import io.github.jvytrbl.dmtranslator.core.translate.FreeDailyRequests
 import io.github.jvytrbl.dmtranslator.core.translate.LlmRequest
 import io.github.jvytrbl.dmtranslator.core.translate.ModelIds
 import io.github.jvytrbl.dmtranslator.core.translate.ModelListResult
@@ -121,5 +122,35 @@ class OpenAiCompatibleProviderTest {
         assertTrue(ModelIds.isValid(ProviderId.MISTRAL, "mistral-saba-latest"))
         assertFalse(ModelIds.isValid(ProviderId.MISTRAL, "a/b"))
         assertFalse(ModelIds.isValid(ProviderId.MISTRAL, ""))
+    }
+
+    @Test fun `OpenRouter key check reads today's free-model requests`() = runTest {
+        val p = OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http.client(), "or-test", "vendor/model:free")
+        http.enqueue(200, """{"data":{"label":"x","limit":null,"free_model_daily_requests":{"limit":50,"remaining":38,"used":12}}}""")
+        assertEquals(FreeDailyRequests(limit = 50, remaining = 38), p.freeDailyRequests())
+        val c = http.captured.single()
+        assertEquals("/api/v1/key", c.request.url.encodedPath)
+        assertEquals("GET", c.request.method)
+        assertEquals("Bearer or-test", c.request.header("Authorization"))
+    }
+
+    @Test fun `OpenRouter key check gives nothing on an error or a missing field`() = runTest {
+        val p = OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http.client(), "or-test", "vendor/model:free")
+        http.enqueue(401, "{}")
+        http.enqueue(200, """{"data":{"label":"x"}}""")
+        assertNull(p.freeDailyRequests())
+        assertNull(p.freeDailyRequests())
+    }
+
+    @Test fun `Mistral has no key check and sends nothing`() = runTest {
+        val p = OpenAiCompatibleProvider(OpenAiSpec.MISTRAL, http.client(), "mk", "mistral-saba-latest")
+        assertNull(p.freeDailyRequests())
+        assertTrue(http.captured.isEmpty())
+    }
+
+    @Test fun `OpenRouter answers carry no rate info, since its headers are not read`() = runTest {
+        val p = OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http.client(), "or-test", "vendor/model:free")
+        http.enqueue(200, ok, mapOf("x-ratelimit-remaining-requests" to "3"))
+        assertNull((p.complete(LlmRequest("s", "u", ResponseKind.INCOMING)) as ProviderResult.Success).rate)
     }
 }

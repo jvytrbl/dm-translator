@@ -85,6 +85,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setQuickMode(enabled: Boolean) = viewModelScope.launch { container.settings.setQuickMode(enabled) }
 
+    val quota = container.quota.state
+
+    fun refreshQuota() = viewModelScope.launch { container.refreshQuota() }
+
     fun testConnection() {
         if (_test.value == TestState.Running) return
         _test.value = TestState.Running
@@ -98,6 +102,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 if (provider == null) unreadable += id else reports += container.connectionTester.test(provider, s.modelFor(id))
             }
             _test.value = if (reports.isEmpty() && unreadable.isEmpty()) TestState.NoKey else TestState.Done(reports, unreadable)
+            container.refreshQuota()
         }
     }
 }
