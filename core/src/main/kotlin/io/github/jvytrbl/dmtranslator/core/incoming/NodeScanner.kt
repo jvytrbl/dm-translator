@@ -71,6 +71,8 @@ class NodeScanner(private val config: ValidationConfig) {
 data class ProbeSummary(
     val nodesVisited: Int,
     val textStrings: Int,
+    /** Strings containing any Arabic-block or CJK code point, before sanitizing and the gate. */
+    val rawWithScript: Int,
     val arabic: Int,
     val chinese: Int,
     val editableSkipped: Int,
@@ -78,11 +80,17 @@ data class ProbeSummary(
     val topViewIds: List<Pair<String, Int>>,
 ) {
     companion object {
+        private fun isArabicOrCjkCodePoint(cp: Int): Boolean =
+            cp in 0x0600..0x06FF || cp in 0x0750..0x077F || cp in 0xFB50..0xFDFF || cp in 0xFE70..0xFEFF ||
+                cp in 0x4E00..0x9FFF || cp in 0x3400..0x4DBF
+
         fun from(result: ScanResult, pipeline: InputPipeline, arabiziEnabled: Boolean): ProbeSummary {
             var ar = 0
             var zh = 0
+            var raw = 0
             val ids = HashMap<String, Int>()
             for (s in result.strings) {
+                if (s.text.codePoints().anyMatch(::isArabicOrCjkCodePoint)) raw++
                 val c = pipeline.prepareIncoming(listOf(s.text), arabiziEnabled).firstOrNull() ?: continue
                 if (c.source == SourceLang.AR) ar++ else zh++
                 val id = s.viewId ?: "(no view id)"
@@ -91,6 +99,7 @@ data class ProbeSummary(
             return ProbeSummary(
                 nodesVisited = result.nodesVisited,
                 textStrings = result.strings.size,
+                rawWithScript = raw,
                 arabic = ar,
                 chinese = zh,
                 editableSkipped = result.editableSkipped,

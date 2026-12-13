@@ -84,6 +84,15 @@ class NodeScannerTest {
         assertEquals(1, s.chinese)
         assertEquals(1, s.editableSkipped)
         assertEquals(listOf("ig:id/msg" to 3), s.topViewIds)
+        assertEquals(3, s.rawWithScript)
         assertFalse(s.toString().contains("خايس"))
+    }
+
+    @Test fun `raw count sees script characters that the gate later rejects`() {
+        // Arabic letter mark (format char) only: raw sees an Arabic-block char, the gate rejects it.
+        val root = N(kids = listOf(N(text = "hello\u061C"), N(text = Fixtures.KHAYES)))
+        val s = ProbeSummary.from(scanner.scan(root), InputPipeline(config), arabiziEnabled = false)
+        assertEquals(2, s.rawWithScript)
+        assertEquals(1, s.arabic)
     }
 }

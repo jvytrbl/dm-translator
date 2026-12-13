@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.jvytrbl.dmtranslator"
         minSdk = 29
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.1.5"
+        versionCode = 3
+        versionName = "0.1.6"
     }
 
     buildTypes {
