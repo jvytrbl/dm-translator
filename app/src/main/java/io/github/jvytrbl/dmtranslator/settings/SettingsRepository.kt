@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.jvytrbl.dmtranslator.core.translate.GeminiProvider
@@ -31,10 +32,15 @@ data class AppSettings(
     val quickMode: Boolean = true,
     val hasGeminiKey: Boolean = false,
     val hasGroqKey: Boolean = false,
+    /** Where the user dragged the panel, as fractions of the screen (0..1); null = default spot. */
+    val cardPos: PanelPos? = null,
+    val bubblePos: PanelPos? = null,
 ) {
     fun modelFor(id: ProviderId): String = if (id == ProviderId.GEMINI) geminiModel else groqModel
     fun hasKey(id: ProviderId): Boolean = if (id == ProviderId.GEMINI) hasGeminiKey else hasGroqKey
 }
+
+data class PanelPos(val x: Float, val y: Float)
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
@@ -53,6 +59,8 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
             quickMode = p[QUICK] ?: true,
             hasGeminiKey = p[GEMINI_KEY] != null,
             hasGroqKey = p[GROQ_KEY] != null,
+            cardPos = pos(p[CARD_X], p[CARD_Y]),
+            bubblePos = pos(p[BUBBLE_X], p[BUBBLE_Y]),
         )
     }
 
@@ -101,6 +109,16 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
 
     suspend fun setQuickMode(enabled: Boolean) = store.edit { it[QUICK] = enabled }
 
+    suspend fun setPanelPos(bubble: Boolean, pos: PanelPos) = store.edit {
+        it[if (bubble) BUBBLE_X else CARD_X] = pos.x.coerceIn(0f, 1f)
+        it[if (bubble) BUBBLE_Y else CARD_Y] = pos.y.coerceIn(0f, 1f)
+    }
+
+    suspend fun clearPanelPos() = store.edit { p -> listOf(CARD_X, CARD_Y, BUBBLE_X, BUBBLE_Y).forEach { p.remove(it) } }
+
+    private fun pos(x: Float?, y: Float?): PanelPos? =
+        if (x != null && y != null && x in 0f..1f && y in 0f..1f) PanelPos(x, y) else null
+
     private fun keyPref(id: ProviderId) = if (id == ProviderId.GEMINI) GEMINI_KEY else GROQ_KEY
 
     enum class KeySaveResult { Saved, Empty, Invalid }
@@ -117,5 +135,9 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
         val BACK_TRANSLATION = booleanPreferencesKey("back_translation_enabled")
         val COMPARE = booleanPreferencesKey("compare_enabled")
         val QUICK = booleanPreferencesKey("quick_mode")
+        val CARD_X = floatPreferencesKey("panel_card_x")
+        val CARD_Y = floatPreferencesKey("panel_card_y")
+        val BUBBLE_X = floatPreferencesKey("panel_bubble_x")
+        val BUBBLE_Y = floatPreferencesKey("panel_bubble_y")
     }
 }

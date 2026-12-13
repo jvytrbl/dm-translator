@@ -87,8 +87,13 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
             DmTranslatorTheme { Panel(entries, paused, collapsed, reply, this) }
         }
         scope.launch {
+            var restored = false
             container.settings.settings.collect {
                 settings = it
+                if (!restored) {
+                    restored = true
+                    main.launch { overlay?.restore(it.cardPos, it.bubblePos) }
+                }
                 feed.compareEnabled = it.compareEnabled
                 feed.quickMode = it.quickMode
             }
@@ -257,6 +262,17 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     override fun drag(dx: Float, dy: Float) {
         overlay?.moveBy(dx, dy)
+    }
+
+    /** Saves the spot once per drag (not on every frame). Position only; no message content. */
+    override fun dragEnd() {
+        val (bubble, pos) = overlay?.currentPos() ?: return
+        scope.launch { container.settings.setPanelPos(bubble, pos) }
+    }
+
+    override fun resetPosition() {
+        overlay?.resetPositions()
+        scope.launch { container.settings.clearPanelPos() }
     }
 
     override fun togglePause() {

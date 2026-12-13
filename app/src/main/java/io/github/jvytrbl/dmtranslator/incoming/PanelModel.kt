@@ -25,6 +25,8 @@ class PanelModel {
 
 interface PanelActions {
     fun drag(dx: Float, dy: Float)
+    fun dragEnd()
+    fun resetPosition()
     fun togglePause()
     fun toggleCollapse()
     fun translateReply()

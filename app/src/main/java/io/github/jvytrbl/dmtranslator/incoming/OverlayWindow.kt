@@ -14,14 +14,15 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.jvytrbl.dmtranslator.settings.PanelPos
 
 /**
  * A TYPE_ACCESSIBILITY_OVERLAY window owned by the accessibility service (no SYSTEM_ALERT_WINDOW).
  * Not focusable, so the keyboard stays with Instagram and touches outside the window pass through.
  *
- * Expanded: a full-width bar at the top of the chat's message list, just under the header, so it
- * covers older messages and never the newest ones. Collapsed: a small bubble the user can drag.
- * Main thread only.
+ * Expanded: a compact card, inset from the screen edges. Collapsed: a small bubble. Both can be
+ * dragged anywhere on screen and are kept fully on screen. Until the user drags it, the card sits at
+ * the top of the chat's message list (just under the header). Main thread only.
  */
 class OverlayWindow(private val service: AccessibilityService, content: @Composable () -> Unit) {
     private val wm = service.getSystemService(WindowManager::class.java)
@@ -31,11 +32,13 @@ class OverlayWindow(private val service: AccessibilityService, content: @Composa
 
     private var collapsed = false
     private var anchorTop: Int? = null
-    private var bubbleX: Int? = null
-    private var bubbleY: Int? = null
+
+    /** User-chosen spots as fractions of the screen; null = default spot. */
+    private var cardPos: PanelPos? = null
+    private var bubblePos: PanelPos? = null
 
     private val params = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -48,9 +51,9 @@ class OverlayWindow(private val service: AccessibilityService, content: @Composa
         setViewTreeLifecycleOwner(owner)
         setViewTreeSavedStateRegistryOwner(owner)
         setContent(content)
-        // The bubble's default spot depends on its measured size.
+        // Keep the window on screen when its content grows (e.g. slang notes opened).
         addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (collapsed && bottom - top != oldBottom - oldTop) applyLayout()
+            if (bottom - top != oldBottom - oldTop) applyLayout()
         }
     }
 
@@ -76,32 +79,61 @@ class OverlayWindow(private val service: AccessibilityService, content: @Composa
         applyLayout()
     }
 
-    /** Only the bubble can be dragged; the bar always follows the message box. */
-    fun moveBy(dx: Float, dy: Float) {
-        if (!added || !collapsed) return
-        val dm = service.resources.displayMetrics
-        bubbleX = ((bubbleX ?: params.x) + dx).toInt().coerceIn(0, (dm.widthPixels - view.width).coerceAtLeast(0))
-        bubbleY = ((bubbleY ?: params.y) + dy).toInt().coerceIn(0, (dm.heightPixels - view.height).coerceAtLeast(0))
+    /** Restores saved spots; ignored once the user has moved the panel in this session. */
+    fun restore(card: PanelPos?, bubble: PanelPos?) {
+        if (cardPos == null) cardPos = card
+        if (bubblePos == null) bubblePos = bubble
         applyLayout()
     }
+
+    fun resetPositions() {
+        cardPos = null
+        bubblePos = null
+        applyLayout()
+    }
+
+    fun moveBy(dx: Float, dy: Float) {
+        if (!added) return
+        val dm = service.resources.displayMetrics
+        val x = (params.x + dx).coerceIn(0f, maxX(dm.widthPixels).toFloat())
+        val y = (params.y + dy).coerceIn(0f, maxY(dm.heightPixels).toFloat())
+        val pos = PanelPos(x / dm.widthPixels, y / dm.heightPixels)
+        if (collapsed) bubblePos = pos else cardPos = pos
+        applyLayout()
+    }
+
+    /** The current spot (collapsed?, position) to save when a drag ends. */
+    fun currentPos(): Pair<Boolean, PanelPos>? = (if (collapsed) bubblePos else cardPos)?.let { collapsed to it }
 
     private fun applyLayout() {
         if (!added) return
         val dm = service.resources.displayMetrics
         val gap = (GAP_DP * density).toInt()
+        val inset = (INSET_DP * density).toInt()
         val anchor = anchorTop ?: (dm.heightPixels * 0.11f).toInt()
         if (collapsed) {
             params.width = WindowManager.LayoutParams.WRAP_CONTENT
             val size = view.width.takeIf { it > 0 } ?: (BUBBLE_DP * density).toInt()
-            params.x = bubbleX ?: (dm.widthPixels - size - gap)
-            params.y = bubbleY ?: (anchor + gap)
+            val p = bubblePos
+            params.x = p?.let { (it.x * dm.widthPixels).toInt() } ?: (dm.widthPixels - size - gap)
+            params.y = p?.let { (it.y * dm.heightPixels).toInt() } ?: (anchor + gap)
         } else {
-            params.width = WindowManager.LayoutParams.MATCH_PARENT
-            params.x = 0
-            params.y = anchor + gap / 2
+            params.width = (dm.widthPixels - 2 * inset).coerceAtMost((MAX_CARD_DP * density).toInt())
+            val p = cardPos
+            params.x = p?.let { (it.x * dm.widthPixels).toInt() } ?: ((dm.widthPixels - params.width) / 2)
+            params.y = p?.let { (it.y * dm.heightPixels).toInt() } ?: (anchor + gap)
         }
+        params.x = params.x.coerceIn(0, maxX(dm.widthPixels))
+        params.y = params.y.coerceIn(0, maxY(dm.heightPixels))
         runCatching { wm.updateViewLayout(view, params) }
     }
+
+    private fun maxX(screen: Int): Int {
+        val w = if (params.width > 0) params.width else view.width
+        return (screen - w).coerceAtLeast(0)
+    }
+
+    private fun maxY(screen: Int): Int = (screen - view.height).coerceAtLeast(0)
 
     fun destroy() {
         if (added) runCatching { wm.removeViewImmediate(view) }
@@ -132,6 +164,8 @@ class OverlayWindow(private val service: AccessibilityService, content: @Composa
 
     private companion object {
         const val GAP_DP = 6
-        const val BUBBLE_DP = 60
+        const val INSET_DP = 20
+        const val MAX_CARD_DP = 480
+        const val BUBBLE_DP = 48
     }
 }
