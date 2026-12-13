@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>DM Translator · Minimal + Liquid Glass</title>
+<link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="fonts/more.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:oklch(0.12 0.004 260);padding:28px;font-family:"Geist",sans-serif}
+.board{width:820px;border-radius:28px;padding:30px 30px 34px;background:oklch(0.15 0.004 260);color:oklch(0.9 0.005 260)}
+.board>h1{font:600 30px/1.1 "Geist";letter-spacing:-.01em}
+.board>.tag{margin:8px 0 20px;font:400 15px/1.5 "Geist";color:oklch(0.74 0.006 260);max-width:66ch}
+.schema{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-bottom:26px;padding:20px 22px;border-radius:18px;background:oklch(0.18 0.005 260)}
+.schema h3{font:500 11px/1 "Geist Mono";letter-spacing:.12em;text-transform:uppercase;color:oklch(0.64 0.006 260);margin-bottom:12px}
+.schema ul{list-style:none;font:400 13px/1.55 "Geist";color:oklch(0.82 0.006 260)}
+.schema li::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:9px;vertical-align:1px}
+.yes li::before{background:oklch(0.9 0.005 100);box-shadow:0 0 0 3px oklch(0.9 0.005 100 / .18)}.no li::before{background:transparent;border:1px solid oklch(0.6 0.005 100)}
+.sws{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap}.chipc{width:84px}.chipc i{display:block;height:36px;border-radius:10px;margin-bottom:6px;outline:1px solid oklch(0.9 0 0 / .08)}
+.chipc b{display:block;font:500 11.5px/1.2 "Geist"}.chipc span{font:400 10.5px/1.3 "Geist Mono";color:oklch(0.62 0.006 260)}
+.grid{display:grid;grid-template-columns:repeat(2,360px);gap:30px 40px;justify-content:center}
+.cap{font:500 12px/1 "Geist Mono";letter-spacing:.08em;text-transform:uppercase;color:oklch(0.62 0.006 260);margin:0 0 10px 4px}
+
+/* ============ MINIMAL + LIQUID GLASS ============ */
+.phone{--bg:oklch(0.155 0.003 100);--tx:oklch(0.94 0.004 100);--mu:oklch(0.62 0.005 100);--line:oklch(0.26 0.004 100);--track:oklch(0.27 0.004 100);
+  --g:oklch(0.76 0.1 150);--a:oklch(0.8 0.1 80);--r:oklch(0.67 0.14 28);
+  --glass:oklch(0.96 0.004 100 / .075);
+  --rim:inset 0 1px .5px oklch(0.99 0 0 / .38),inset 0 -.5px .5px oklch(0.99 0 0 / .12),inset 0 0 0 .5px oklch(0.99 0 0 / .14),inset 0 0 18px oklch(0.99 0 0 / .04);
+  --lift:0 10px 30px oklch(0.06 0 0 / .55),0 1px 2px oklch(0.06 0 0 / .4);
+  width:360px;height:780px;border-radius:34px;overflow:hidden;position:relative;color:var(--tx);font-family:"Instrument Sans";
+  background:radial-gradient(90% 40% at 85% -5%,oklch(0.3 0.025 80 / .55),transparent 70%),var(--bg);
+  box-shadow:0 0 0 7px oklch(0.24 0.004 260),0 18px 40px oklch(0.05 0 0 / .45)}
+.sb{height:30px;display:flex;justify-content:space-between;align-items:center;padding:4px 22px 0;font:500 12px/1 "Instrument Sans";opacity:.75}
+.scr{padding:4px 28px 120px;height:750px;overflow:hidden}
+.glass{position:relative;background:var(--glass);backdrop-filter:blur(12px) saturate(170%) brightness(1.06);-webkit-backdrop-filter:blur(12px) saturate(170%);box-shadow:var(--rim),var(--lift)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(80% 70% at 22% -10%,oklch(0.99 0 0 / .13),transparent 60%)}
+.brand{display:flex;justify-content:space-between;padding:12px 0 38px;font:500 14px/1 "Instrument Sans"}.brand small{font:400 13px/1 "Instrument Sans";color:var(--mu)}
+.word{display:flex;gap:10px;font:400 50px/1 "Instrument Sans";letter-spacing:-.03em}.word i{width:10px;height:10px;border-radius:50%;background:var(--g);margin-top:8px;box-shadow:0 0 12px oklch(0.76 0.1 150 / .7)}
+.lede{font:400 15px/1.5 "Instrument Sans";color:var(--mu);margin-top:14px;max-width:26ch}.lede b{color:var(--tx);font-weight:500}
+.dots{display:flex;gap:20px;margin:22px 0 40px;font:400 13px/1 "Instrument Sans";color:var(--mu)}.dots span{display:flex;align-items:center;gap:7px}
+.dots i,.d{width:6px;height:6px;border-radius:50%;display:inline-block;flex:none}
+.ok{background:var(--g)}.lo{background:var(--a)}.bd{background:var(--r)}
+.note{display:flex;gap:12px;font:400 14px/1.5 "Instrument Sans";color:var(--mu);margin-bottom:40px}.note .d{margin-top:8px}
+.note b{color:var(--tx);font-weight:500}
+.lbl{font:400 13px/1 "Instrument Sans";color:var(--mu);margin-bottom:10px}
+.big{font:400 34px/1 "Instrument Sans";letter-spacing:-.02em}.big small{font:400 14px/1 "Instrument Sans";color:var(--mu);margin-left:8px;letter-spacing:0}
+.meter{height:1px;background:var(--line);margin:16px 0 10px}.meter i{display:block;height:1px;background:var(--tx)}
+.sub{font:400 13px/1.4 "Instrument Sans";color:var(--mu)}
+h2{font:400 38px/1 "Instrument Sans";letter-spacing:-.025em;margin:0 0 30px}
+.picker{display:flex;align-items:center;justify-content:space-between;border-radius:99px;padding:15px 20px;margin-bottom:12px}
+.picker small{display:block;font:400 12px/1 "Instrument Sans";color:var(--mu);margin-bottom:6px}.picker b{font:500 18px/1 "Instrument Sans"}
+.picker .chev{width:18px;height:18px;stroke:var(--mu);fill:none;stroke-width:1.6}
+.hint{font:400 13px/1.5 "Instrument Sans";color:var(--mu);margin:0 4px 30px}
+.row{display:flex;align-items:center;gap:14px;padding:14px 0}
+.row .n{width:16px;font:400 13px/1 "Instrument Sans";color:var(--mu)}.row .n.on{color:var(--tx)}
+.row .t{flex:1}.row .t b{display:block;font:500 16px/1.25 "Instrument Sans"}.row .t span{display:block;font:400 13px/1.4 "Instrument Sans";color:var(--mu);margin-top:2px}
+.row .t span.lo{background:none;color:var(--a)}.row .t span.bd{background:none;color:var(--r)}.row .t span.okt{color:var(--g)}
+.row .m{font:400 12px/1 "Instrument Sans";color:var(--mu)}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;border-radius:99px;padding:16px;font:500 15px/1 "Instrument Sans";margin-top:22px}
+.sw{position:relative;width:52px;height:30px;border-radius:99px;background:var(--track);flex:none}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:32px;height:24px;border-radius:99px;background:oklch(0.62 0.005 100 / .9);box-shadow:inset 0 1px .5px oklch(0.99 0 0 / .4)}
+.sw.on{background:var(--tx)}.sw.on::after{left:auto;right:3px;background:oklch(0.99 0.002 100 / .55);backdrop-filter:blur(3px);box-shadow:inset 0 1px .5px oklch(0.99 0 0 / .9),inset 0 0 0 .5px oklch(0.4 0 0 / .25),0 2px 6px oklch(0.1 0 0 / .35)}
+.bars{display:flex;align-items:flex-end;gap:14px;height:90px;margin-top:12px}.bars i{flex:1;border-radius:3px;background:var(--line)}.bars i.now{background:var(--tx)}
+.days{display:flex;gap:14px;margin:8px 0 32px;font:400 10.5px/1 "Instrument Sans";color:var(--mu)}.days span{flex:1;text-align:center}
+.seg{display:flex;border-radius:99px;padding:4px}.seg span{flex:1;text-align:center;padding:11px 0;border-radius:99px;font:500 14px/1 "Instrument Sans";color:var(--mu);position:relative}
+.seg span.on{color:var(--tx);background:oklch(0.97 0.004 100 / .12);box-shadow:var(--rim)}
+.tabs{position:absolute;left:24px;right:24px;bottom:20px;display:flex;gap:4px;padding:6px;border-radius:99px;z-index:5}
+.tab{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:12px 0;border-radius:99px;color:var(--mu);font:500 13px/1 "Instrument Sans";position:relative}
+.tab span{display:none}.tab.on{flex:2;color:var(--tx);background:oklch(0.97 0.004 100 / .13);box-shadow:var(--rim)}.tab.on span{display:inline}
+svg.ic{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* picker open */
+.dim{position:absolute;inset:0;background:oklch(0.1 0.003 100 / .35);z-index:6}
+.menu{position:absolute;left:24px;right:24px;top:236px;border-radius:28px;padding:8px;z-index:7;--glass:oklch(0.25 0.004 100 / .72);backdrop-filter:blur(24px) saturate(170%)!important}
+.menu .opt{display:flex;align-items:center;gap:12px;padding:14px 14px;border-radius:20px;font:500 16px/1.2 "Instrument Sans"}
+.menu .opt small{display:block;font:400 12.5px/1.3 "Instrument Sans";color:var(--mu)}
+.menu .opt .t{flex:1}.menu .opt.sel{background:oklch(0.97 0.004 100 / .1);box-shadow:var(--rim)}
+.menu .ck{width:18px;height:18px;stroke:var(--tx);fill:none;stroke-width:2}
+.menu .opt.off{opacity:.45}
+.spin{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--line);border-top-color:var(--tx);flex:none}
+.prog{position:absolute;left:0;top:0;bottom:0;width:66%;border-radius:99px;background:oklch(0.97 0.004 100 / .08)}
+</style></head><body>
+<section class="board">
+<h1>Minimal + Liquid Glass</h1>
+<p class="tag">Minimalism for everything you <i>read</i>: no boxes, lots of space, one typeface, colour only as tiny status dots. Liquid glass only for what you <i>touch</i> or what floats above content: the tab bar, the picker, the main button, the budget switch, switch knobs and menus. Content scrolls underneath the glass, which is what makes it look like glass.</p>
+<div class="schema">
+ <div class="yes"><h3>Liquid glass (controls)</h3><ul><li>Floating tab bar</li><li>Main translator picker and its menu</li><li>Main button (Check all connections)</li><li>Daily budget switcher</li><li>Switch knobs (a little glass bead)</li></ul></div>
+ <div class="no"><h3>Minimal (content)</h3><ul><li>Status word, text and numbers</li><li>Translator list, settings rows</li><li>Usage figures and week chart</li><li>Notices (a dot + a sentence)</li><li>No cards, no dividers, no colour fills</li></ul></div>
+ <div class="sws">
+  <div class="chipc"><i style="background:oklch(0.155 0.003 100)"></i><b>Black</b><span>background</span></div>
+  <div class="chipc"><i style="background:radial-gradient(circle at 80% 0,oklch(0.3 0.025 80),oklch(0.155 0.003 100) 70%)"></i><b>Warm glow</b><span>gives glass something to bend</span></div>
+  <div class="chipc"><i style="background:oklch(0.35 0.004 100);box-shadow:inset 0 1px 1px oklch(0.99 0 0 / .5),inset 0 0 0 1px oklch(0.99 0 0 / .15)"></i><b>Glass</b><span>7% white, blur 12, rim light</span></div>
+  <div class="chipc"><i style="background:oklch(0.94 0.004 100)"></i><b>White</b><span>text, active</span></div>
+  <div class="chipc"><i style="background:oklch(0.62 0.005 100)"></i><b>Grey</b><span>secondary</span></div>
+  <div class="chipc"><i style="background:oklch(0.76 0.1 150)"></i><b>Green dot</b><span>fine</span></div>
+  <div class="chipc"><i style="background:oklch(0.8 0.1 80)"></i><b>Amber dot</b><span>almost</span></div>
+  <div class="chipc"><i style="background:oklch(0.67 0.14 28)"></i><b>Red dot</b><span>resting</span></div>
+ </div>
+</div>
+<div class="grid" id="g"></div>
+</section>
+<script>
+const I={home:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/></svg>',
+ tr:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 5h10v7H8.5L5 15z"/><path d="M14 9h6v8.5L17 15h-5v-3"/></svg>',
+ opt:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
+ use:'<svg class="ic" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5"/></svg>'};
+const chev='<svg class="chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>';
+const ck='<svg class="ck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const tabs=on=>`<div class="tabs glass">${[['home','Home'],['tr','Translators'],['opt','Options'],['use','Usage']].map(([k,n])=>`<div class="tab ${k===on?'on':''}">${I[k]}<span>${n}</span></div>`).join('')}</div>`;
+const brand='<div class="brand"><span>DM Translator</span><small>Instagram · TikTok</small></div>';
+const phone=(cap,body,tab,extra='')=>`<div><div class="cap">${cap}</div><div class="phone"><div class="sb"><span>11:42</span><span>4G  31%</span></div><div class="scr">${body}</div>${extra}${tabs(tab)}</div></div>`;
+const row=(n,name,sub,cls='',m='',on=false)=>`<div class="row"><span class="n ${on?'on':''}">${n}</span><div class="t"><b>${name}</b><span class="${cls}">${sub}</span></div>${m}</div>`;
+const pickerEl=`<div class="picker glass"><div><small>Main translator</small><b>Groq</b></div>${chev}</div>`;
+const queue=`${row(1,'Groq','980 of 1,000 left today','','<span class="m">Main</span>',true)}${row(2,'OpenRouter','8 of 50 free left today','lo')}${row(3,'Gemini','Resting until 11:52','bd')}${row('+','Mistral','Not connected. Tap to add a key.')}`;
+const tg=(t,d,on)=>`<div class="row"><div class="t"><b>${t}</b><span>${d}</span></div><i class="sw ${on?'on':''}"></i></div>`;
+const W=[22,35,18,41,27,30,18.4],D=['Mon','Tue','Wed','Thu','Fri','Sat','Today'];
+
+const home=brand+`<div class="word">Ready<i></i></div><p class="lede"><b>Groq</b> is translating. Gemini is resting until 11:52.</p>
+ <div class="dots"><span><i class="ok"></i>Groq</span><span><i class="lo"></i>OpenRouter</span><span><i class="bd"></i>Gemini</span></div>
+ <div class="note"><span class="d lo"></span><span>OpenRouter has <b>8 free</b> translations left today. Refills at 08:00.</span></div>
+ <div class="lbl">Today</div><div class="big">42<small>translations</small></div><div class="meter"><i style="width:18%"></i></div><div class="sub">18.4k of 100k tokens</div>`;
+const tr=brand+`<h2>Translators</h2>${pickerEl}<p class="hint">If the main one can't answer, the next in line takes over.</p>
+ <div class="lbl">In line</div>${queue}<div class="btn glass">Check all connections</div>`;
+const opt=brand+`<h2>Options</h2><div class="lbl">Friends’ messages</div>${tg('Quick mode','Faster. Skips the slang notes.',1)}${tg('Show how to say it','Pronunciation under each message.',1)}${tg('Arabic in English letters','Also catches 3arabizi.',0)}
+ <div class="lbl" style="margin-top:26px">My replies</div>${tg('Double-check my reply','Shows it back in English. 1 extra request.',0)}${tg('Second opinion','Asks another translator when unsure.',0)}`;
+const use=brand+`<h2>Usage</h2><div class="lbl">Today</div><div class="big">18.4k<small>tokens</small></div><div class="meter"><i style="width:18%"></i></div><div class="sub">Budget 100k · pauses at 100%</div>
+ <div class="lbl" style="margin-top:34px">Last 7 days</div><div class="bars">${W.map((v,i)=>`<i class="${i===6?'now':''}" style="height:${v/41*100}%"></i>`).join('')}</div><div class="days">${D.map(d=>`<span>${d}</span>`).join('')}</div>
+ <div class="lbl">Daily budget</div><div class="seg glass"><span>Off</span><span>50k</span><span class="on">100k</span><span>250k</span></div>`;
+const menu=`<div class="dim"></div><div class="menu glass">
+ <div class="opt sel"><span class="d ok"></span><div class="t">Groq<small>980 of 1,000 left today</small></div>${ck}</div>
+ <div class="opt"><span class="d lo"></span><div class="t">OpenRouter<small>8 free left today</small></div></div>
+ <div class="opt"><span class="d bd"></span><div class="t">Gemini<small>Resting until 11:52</small></div></div>
+ <div class="opt off"><span class="d" style="border:1px solid var(--mu)"></span><div class="t">Mistral<small>Add a key first</small></div></div></div>`;
+const checking=brand+`<h2>Translators</h2>${pickerEl}<p class="hint">If the main one can't answer, the next in line takes over.</p>
+ <div class="lbl">In line</div>${row(1,'Groq','Works · answered in 0.8 s','okt','<span class="d ok"></span>',true)}${row(2,'OpenRouter','Works · answered in 2.1 s','okt','<span class="d ok"></span>')}
+ <div class="row"><span class="n">3</span><div class="t"><b>Gemini</b><span>Checking…</span></div><span class="spin"></span></div>${row('+','Mistral','Not connected. Tap to add a key.')}
+ <div class="btn glass"><span class="prog"></span><span style="position:relative">Checking 3 of 3…</span></div>`;
+
+document.getElementById('g').innerHTML=[
+ phone('Home',home,'home'),phone('Translators',tr,'tr'),
+ phone('Options · scrolls under bar',opt+`<div class="lbl" style="margin-top:26px">App</div><div class="row"><div class="t"><b>Setup</b><span>Reading Instagram and TikTok is on</span></div><span class="m">›</span></div><div class="row"><div class="t"><b>Privacy</b><span>What is sent, what is kept</span></div><span class="m">›</span></div>`,'opt'),
+ phone('Usage',use,'use'),
+ phone('Picker opened',tr,'tr',menu),
+ phone('Checking connections',checking,'tr'),
+].join('');
+</script></body></html>

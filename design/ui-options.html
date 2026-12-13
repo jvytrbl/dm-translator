@@ -1,0 +1,204 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>DM Translator UI options</title>
+<style>
+:root{--bg:#121318;--card:#22242e;--card2:#2b2d39;--pri:#c3c5f2;--onpri:#2a2d57;--tx:#e6e5ec;--mu:#9fa2ae;--g:#4CAF50;--y:#FFB300;--r:#E5484D;--gr:#8A8F98}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0b0c10;font-family:Roboto,"Segoe UI",system-ui,sans-serif;color:var(--tx);padding:24px}
+.board{display:inline-block;background:#16171d;border-radius:28px;padding:22px 22px 26px;margin:0 0 30px}
+.board h1{font-size:26px;font-weight:700;margin-bottom:4px}
+.board .sub{color:var(--mu);font-size:15px;margin-bottom:18px;max-width:780px;line-height:1.4}
+.row{display:flex;gap:22px;align-items:flex-start}
+.cap{color:var(--pri);font-size:14px;font-weight:600;margin:0 0 8px 6px}
+.phone{width:360px;height:760px;background:var(--bg);border-radius:30px;border:6px solid #2e3038;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.status{height:26px;font-size:12px;color:var(--mu);display:flex;justify-content:space-between;padding:6px 18px 0}
+.top{display:flex;align-items:center;gap:10px;padding:10px 18px 10px;font-size:21px;font-weight:500}
+.top .back{font-size:22px;color:var(--tx)}
+.body{padding:4px 14px 14px;display:flex;flex-direction:column;gap:10px;flex:1;overflow:hidden}
+.card{background:var(--card);border-radius:18px;padding:14px 16px}
+.hero{background:linear-gradient(135deg,#2d3060,#22242e);border-radius:22px;padding:16px 18px}
+.hero .big{font-size:22px;font-weight:600;display:flex;align-items:center;gap:8px}
+.hero .small{color:#cfd0e6;font-size:14px;margin-top:4px}
+.dots{display:flex;gap:14px;margin-top:12px;flex-wrap:wrap}
+.dot{display:flex;align-items:center;gap:6px;font-size:13px;color:#d6d7e4}
+.dot i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.g{background:var(--g)}.y{background:var(--y)}.r{background:var(--r)}.n{background:var(--gr)}
+.stat{display:flex;gap:10px}
+.stat .card{flex:1;padding:12px 14px}
+.stat .num{font-size:22px;font-weight:600}.stat .lab{font-size:12px;color:var(--mu)}
+.list{background:var(--card);border-radius:18px;overflow:hidden}
+.item{display:flex;align-items:center;gap:14px;padding:13px 16px;border-bottom:1px solid #30323d}
+.item:last-child{border-bottom:none}
+.ic{width:36px;height:36px;border-radius:12px;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:18px}
+.it{flex:1}.it b{display:block;font-size:15px;font-weight:500}.it span{font-size:12.5px;color:var(--mu)}
+.chev{color:var(--mu);font-size:20px}
+.label{font-size:12.5px;color:var(--pri);font-weight:600;letter-spacing:.3px;margin:6px 4px -2px;text-transform:uppercase}
+.sw{width:44px;height:26px;border-radius:13px;background:var(--pri);position:relative;flex:none}
+.sw:after{content:"";position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--onpri)}
+.sw.off{background:transparent;border:2px solid #6f7280}.sw.off:after{left:3px;right:auto;top:2px;background:#6f7280;width:18px;height:18px}
+.prov{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #30323d}
+.prov:last-child{border-bottom:none}
+.prov .it span.ok{color:var(--g)}.prov .it span.warn{color:var(--y)}.prov .it span.bad{color:var(--r)}
+.it .pill,.pill{font-size:11.5px;padding:3px 9px;border-radius:10px;background:var(--pri);color:var(--onpri);font-weight:600}
+.it .pill.ghost,.pill.ghost{background:transparent;border:1px solid #5a5d6b;color:var(--mu)}
+.btn{background:var(--pri);color:var(--onpri);border-radius:22px;text-align:center;padding:11px;font-weight:600;font-size:14px}
+.btn.o{background:transparent;border:1px solid #5a5d6b;color:var(--pri)}
+.tabs{display:flex;background:#1b1c24;border-top:1px solid #2c2e38;padding:8px 6px 12px}
+.tab{flex:1;text-align:center;font-size:11.5px;color:var(--mu)}
+.tab .ti{font-size:19px;display:block;margin:0 auto 3px;width:56px;border-radius:14px;padding:3px 0}
+.tab.on{color:var(--tx)}.tab.on .ti{background:#3a3d66}
+.fold{background:var(--card);border-radius:18px;padding:13px 16px}
+.fold .h{display:flex;align-items:center;gap:12px}
+.fold .h b{flex:1;font-size:15px;font-weight:500}
+.fold .s{font-size:12.5px;color:var(--mu);margin:3px 0 0 48px}
+.fold .inner{margin-top:12px;border-top:1px solid #30323d;padding-top:10px;display:flex;flex-direction:column;gap:10px}
+.trow{display:flex;align-items:center;gap:12px}.trow .it b{font-size:14.5px}
+.select{display:flex;justify-content:space-between;align-items:center;background:var(--card2);border-radius:12px;padding:10px 14px;font-size:14px}
+.bar{height:6px;border-radius:3px;background:#383a47;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%}
+.note{font-size:12px;color:var(--mu);line-height:1.4;padding:0 4px}
+.seg{display:flex;border:1px solid #5a5d6b;border-radius:20px;overflow:hidden;font-size:13px}
+.seg div{flex:1;text-align:center;padding:7px 0;color:var(--mu)}.seg .on{background:#3a3d66;color:var(--tx)}
+</style></head><body>
+
+<!-- ================= A ================= -->
+<div class="board" id="A"><h1>A · Home + menu pages</h1>
+<div class="sub">Like your phone's own Settings app. A short home screen tells you if everything is OK. Everything else sits one tap away, on short pages.</div>
+<div class="row">
+<div><div class="cap">Home</div><div class="phone">
+<div class="status"><span>11:42</span><span>4G ▮▮▮ 31%</span></div>
+<div class="top">DM Translator</div>
+<div class="body">
+ <div class="hero"><div class="big">✅ Ready to translate</div><div class="small">Using Groq right now · Gemini is resting</div>
+  <div class="dots"><span class="dot"><i class="r"></i>Gemini</span><span class="dot"><i class="g"></i>Groq</span><span class="dot"><i class="y"></i>OpenRouter</span></div></div>
+ <div class="stat"><div class="card"><div class="num">42</div><div class="lab">messages today</div></div><div class="card"><div class="num">18k</div><div class="lab">tokens today</div></div></div>
+ <div class="list">
+  <div class="item"><div class="ic">🔑</div><div class="it"><b>Translators</b><span>3 connected · Groq is main</span></div><div class="chev">›</div></div>
+  <div class="item"><div class="ic">💬</div><div class="it"><b>How it translates</b><span>Quick mode · pronunciation on</span></div><div class="chev">›</div></div>
+  <div class="item"><div class="ic">📊</div><div class="it"><b>Usage & limits</b><span>Gemini hit its limit</span></div><div class="chev">›</div></div>
+  <div class="item"><div class="ic">🛠️</div><div class="it"><b>Setup</b><span>All permissions on</span></div><div class="chev">›</div></div>
+  <div class="item"><div class="ic">🔒</div><div class="it"><b>Privacy</b><span>What is sent, what is kept</span></div><div class="chev">›</div></div>
+ </div>
+</div></div></div>
+<div><div class="cap">Tap "Translators" →</div><div class="phone">
+<div class="status"><span>11:42</span><span>4G ▮▮▮ 31%</span></div>
+<div class="top"><span class="back">←</span>Translators</div>
+<div class="body">
+ <div class="label">Main translator</div>
+ <div class="select"><span>Groq</span><span>▾</span></div>
+ <div class="note">If it fails, the others below take over in order.</div>
+ <div class="label">Connected</div>
+ <div class="list">
+  <div class="prov"><i class="dot"><i class="r"></i></i><div class="it"><b>Gemini</b><span class="bad">Resting until 11:52 · too many requests</span></div><span class="chev">›</span></div>
+  <div class="prov"><i class="dot"><i class="g"></i></i><div class="it"><b>Groq <span class="pill">MAIN</span></b><span class="ok">980 of 1,000 left today</span></div><span class="chev">›</span></div>
+  <div class="prov"><i class="dot"><i class="y"></i></i><div class="it"><b>OpenRouter</b><span class="warn">8 of 50 free left today</span></div><span class="chev">›</span></div>
+  <div class="prov"><i class="dot"><i class="n"></i></i><div class="it"><b>Mistral</b><span>Not connected · tap to add key</span></div><span class="chev">›</span></div>
+ </div>
+ <div class="btn">Check all connections</div>
+ <div class="note">Tap a translator to change its key or model.</div>
+</div></div></div>
+</div></div>
+
+<!-- ================= B ================= -->
+<div class="board" id="B"><h1>B · Bottom tabs</h1>
+<div class="sub">Four tabs at the bottom, like Instagram. Each tab is one short page, and you switch with one tap. Nothing is hidden more than one tap away.</div>
+<div class="row">
+<div><div class="cap">Home tab</div><div class="phone">
+<div class="status"><span>11:42</span><span>4G ▮▮▮ 31%</span></div>
+<div class="top">DM Translator</div>
+<div class="body">
+ <div class="hero"><div class="big">✅ Ready to translate</div><div class="small">Using Groq right now · Gemini is resting</div>
+  <div class="dots"><span class="dot"><i class="r"></i>Gemini</span><span class="dot"><i class="g"></i>Groq</span><span class="dot"><i class="y"></i>OpenRouter</span></div></div>
+ <div class="stat"><div class="card"><div class="num">42</div><div class="lab">messages today</div></div><div class="card"><div class="num">18k</div><div class="lab">tokens today</div></div></div>
+ <div class="card"><b style="font-size:15px;font-weight:500">Heads up</b><div class="note" style="padding:4px 0 0">OpenRouter has only 8 free translations left today. Refills at 08:00.</div></div>
+ <div class="card"><b style="font-size:15px;font-weight:500">Setup</b><div class="note" style="padding:4px 0 0">✓ Reading Instagram & TikTok is on</div></div>
+</div>
+<div class="tabs"><div class="tab on"><span class="ti">🏠</span>Home</div><div class="tab"><span class="ti">🔑</span>Translators</div><div class="tab"><span class="ti">⚙️</span>Options</div><div class="tab"><span class="ti">📊</span>Usage</div></div>
+</div></div>
+<div><div class="cap">Options tab</div><div class="phone">
+<div class="status"><span>11:42</span><span>4G ▮▮▮ 31%</span></div>
+<div class="top">Options</div>
+<div class="body">
+ <div class="label">Friends' messages</div>
+ <div class="list">
+  <div class="item"><div class="it"><b>Quick mode</b><span>Faster, no slang notes</span></div><div class="sw"></div></div>
+  <div class="item"><div class="it"><b>Show how to say it</b><span>e.g. "as7a bil3ada"</span></div><div class="sw"></div></div>
+  <div class="item"><div class="it"><b>Arabic in English letters</b><span>Catch "3arabizi" too</span></div><div class="sw off"></div></div>
+ </div>
+ <div class="label">My replies</div>
+ <div class="list">
+  <div class="item"><div class="it"><b>Double-check my reply</b><span>Shows it back in English · +1 request</span></div><div class="sw off"></div></div>
+  <div class="item"><div class="it"><b>Second opinion</b><span>Ask another translator when unsure</span></div><div class="sw off"></div></div>
+ </div>
+</div>
+<div class="tabs"><div class="tab"><span class="ti">🏠</span>Home</div><div class="tab"><span class="ti">🔑</span>Translators</div><div class="tab on"><span class="ti">⚙️</span>Options</div><div class="tab"><span class="ti">📊</span>Usage</div></div>
+</div></div>
+</div></div>
+
+<!-- ================= C ================= -->
+<div class="board" id="C"><h1>C · One page, folding sections</h1>
+<div class="sub">Still one page, but each section folds into a single line with a summary. Open only what you need. The smallest change from what you have now.</div>
+<div class="row">
+<div><div class="cap">All folded</div><div class="phone">
+<div class="status"><span>11:42</span><span>4G ▮▮▮ 31%</span></div>
+<div class="top">DM Translator</div>
+<div class="body">
+ <div class="hero"><div class="big">✅ Ready to translate</div><div class="small">Using Groq right now · Gemini is resting</div>
+  <div class="dots"><span class="dot"><i class="r"></i>Gemini</span><span class="dot"><i class="g"></i>Groq</span><span class="dot"><i class="y"></i>OpenRouter</span></div></div>
+ <div class="fold"><div class="h"><div class="ic">🔑</div><b>Translators</b><span class="chev">▸</span></div><div class="s">3 connected · Groq is main</div></div>
+ <div class="fold"><div class="h"><div class="ic">💬</div><b>How it translates</b><span class="chev">▸</span></div><div class="s">Quick mode · pronunciation on</div></div>
+ <div class="fold"><div class="h"><div class="ic">📊</div><b>Usage & limits</b><span class="chev">▸</span></div><div class="s">42 messages · 18k tokens today</div></div>
+ <div class="fold"><div class="h"><div class="ic">🛠️</div><b>Setup</b><span class="chev">▸</span></div><div class="s">All permissions on</div></div>
+ <div class="fold"><div class="h"><div class="ic">🔒</div><b>Privacy</b><span class="chev">▸</span></div><div class="s">What is sent, what is kept</div></div>
+</div></div></div>
+<div><div class="cap">"Usage & limits" opened</div><div class="phone">
+<div class="status"><span>11:42</span><span>4G ▮▮▮ 31%</span></div>
+<div class="top">DM Translator</div>
+<div class="body">
+ <div class="fold"><div class="h"><div class="ic">🔑</div><b>Translators</b><span class="chev">▸</span></div><div class="s">3 connected · Groq is main</div></div>
+ <div class="fold"><div class="h"><div class="ic">📊</div><b>Usage & limits</b><span class="chev">▾</span></div><div class="s">42 messages · 18k tokens today</div>
+  <div class="inner">
+   <div><div class="trow"><span class="dot"><i class="r"></i></span><div class="it"><b>Gemini</b></div><span class="note" style="color:var(--r)">resting till 11:52</span></div></div>
+   <div><div class="trow"><span class="dot"><i class="g"></i></span><div class="it"><b>Groq</b></div><span class="note">980 / 1,000</span></div><div class="bar"><i class="g" style="width:98%"></i></div></div>
+   <div><div class="trow"><span class="dot"><i class="y"></i></span><div class="it"><b>OpenRouter</b></div><span class="note">8 / 50</span></div><div class="bar"><i class="y" style="width:16%"></i></div></div>
+   <div class="label" style="margin:4px 0 0">Daily token budget</div>
+   <div class="seg"><div>Off</div><div>50k</div><div class="on">100k</div><div>250k</div></div>
+   <div class="note" style="padding:0">18k of 100k used today</div>
+  </div></div>
+ <div class="fold"><div class="h"><div class="ic">💬</div><b>How it translates</b><span class="chev">▸</span></div><div class="s">Quick mode · pronunciation on</div></div>
+</div></div></div>
+</div></div>
+
+<!-- ================= D ================= -->
+<div class="board" id="D"><h1>D · Simple + Advanced</h1>
+<div class="sub">The home screen keeps only what you touch often. Anything technical (keys, model IDs, thinking level, budget, test) moves to one "Advanced" page you rarely open.</div>
+<div class="row">
+<div><div class="cap">Simple home</div><div class="phone">
+<div class="status"><span>11:42</span><span>4G ▮▮▮ 31%</span></div>
+<div class="top">DM Translator</div>
+<div class="body">
+ <div class="hero"><div class="big">✅ Ready to translate</div><div class="small">Using Groq right now · Gemini is resting</div>
+  <div class="dots"><span class="dot"><i class="r"></i>Gemini</span><span class="dot"><i class="g"></i>Groq</span><span class="dot"><i class="y"></i>OpenRouter</span></div></div>
+ <div class="label">Main translator</div>
+ <div class="select"><span>Groq</span><span>▾</span></div>
+ <div class="label">Everyday switches</div>
+ <div class="list">
+  <div class="item"><div class="it"><b>Quick mode</b><span>Faster, no slang notes</span></div><div class="sw"></div></div>
+  <div class="item"><div class="it"><b>Show how to say it</b><span>Pronunciation under messages</span></div><div class="sw"></div></div>
+  <div class="item"><div class="it"><b>Double-check my reply</b><span>+1 request each time</span></div><div class="sw off"></div></div>
+ </div>
+ <div class="list"><div class="item"><div class="ic">⚙️</div><div class="it"><b>Advanced</b><span>Keys, models, usage, test, privacy</span></div><div class="chev">›</div></div></div>
+</div></div></div>
+<div><div class="cap">Advanced page</div><div class="phone">
+<div class="status"><span>11:42</span><span>4G ▮▮▮ 31%</span></div>
+<div class="top"><span class="back">←</span>Advanced</div>
+<div class="body">
+ <div class="list">
+  <div class="item"><div class="ic">🔑</div><div class="it"><b>API keys</b><span>Gemini · Groq · OpenRouter</span></div><div class="chev">›</div></div>
+  <div class="item"><div class="ic">🧠</div><div class="it"><b>Models</b><span>gemini-3.5-flash · gpt-oss-20b…</span></div><div class="chev">›</div></div>
+  <div class="item"><div class="ic">📊</div><div class="it"><b>Usage & limits</b><span>Today, last 7 days, budget</span></div><div class="chev">›</div></div>
+  <div class="item"><div class="ic">🧪</div><div class="it"><b>Check connections</b><span>Test every key and model</span></div><div class="chev">›</div></div>
+  <div class="item"><div class="ic">🔤</div><div class="it"><b>More switches</b><span>Arabizi, second opinion</span></div><div class="chev">›</div></div>
+  <div class="item"><div class="ic">🛠️</div><div class="it"><b>Setup</b><span>Permissions</span></div><div class="chev">›</div></div>
+  <div class="item"><div class="ic">🔒</div><div class="it"><b>Privacy</b><span>What is sent, what is kept</span></div><div class="chev">›</div></div>
+ </div>
+</div></div></div>
+</div></div>
+</body></html>

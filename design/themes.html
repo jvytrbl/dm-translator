@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>DM Translator · theme directions</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:oklch(0.12 0.004 260);padding:28px;font-family:"IBM Plex Sans",system-ui,sans-serif}
+.board{width:820px;border-radius:28px;padding:30px 30px 34px;margin-bottom:40px;background:oklch(0.15 0.004 260);color:oklch(0.9 0.005 260)}
+.board>h1{font:600 30px/1.1 "Geist",sans-serif;letter-spacing:-.01em}
+.board>.tag{margin:8px 0 22px;font:400 15px/1.5 "Geist",sans-serif;color:oklch(0.72 0.006 260);max-width:62ch}
+.schema{display:grid;grid-template-columns:1.15fr 1fr;gap:22px;margin-bottom:26px;padding:20px 22px;border-radius:18px;background:oklch(0.18 0.005 260)}
+.schema h3{font:600 11px/1 "Geist Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:oklch(0.65 0.006 260);margin-bottom:12px}
+.sw{display:flex;gap:10px;flex-wrap:wrap}
+.chip{width:66px}.chip i{display:block;height:44px;border-radius:10px;margin-bottom:6px;outline:1px solid oklch(1 0 0 / .06)}
+.chip b{display:block;font:500 11.5px/1.2 "Geist",sans-serif}.chip span{font:400 10.5px/1.3 "Geist Mono",monospace;color:oklch(0.62 0.006 260)}
+.spec p{margin-bottom:8px;color:oklch(0.86 0.006 260)}
+.spec small{display:block;font:400 10.5px/1.3 "Geist Mono",monospace;color:oklch(0.6 0.006 260);margin-top:2px}
+.rules{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 18px;font:400 12px/1.4 "Geist",sans-serif;color:oklch(0.74 0.006 260)}
+.rules span::before{content:"·";margin-right:8px;color:oklch(0.5 0.006 260)}
+.grid{display:grid;grid-template-columns:repeat(2,360px);gap:30px 40px;justify-content:center}
+.cap{font:500 12px/1 "Geist Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:oklch(0.62 0.006 260);margin:0 0 10px 4px}
+.phone{width:360px;height:780px;border-radius:34px;overflow:hidden;position:relative;display:flex;flex-direction:column;box-shadow:0 0 0 7px oklch(0.24 0.004 260),0 18px 40px oklch(0 0 0 / .45)}
+.sb{height:30px;display:flex;justify-content:space-between;align-items:center;padding:4px 22px 0;font:500 12px/1 "Geist",sans-serif;opacity:.7}
+.scr{flex:1;overflow:hidden;display:flex;flex-direction:column}
+svg.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* ============ 1. SUMI & SEAL ============ */
+.t-ink{--bg:oklch(0.175 0.008 60);--raise:oklch(0.215 0.01 60);--line:oklch(0.32 0.012 65);--tx:oklch(0.93 0.02 85);--mu:oklch(0.7 0.018 75);--seal:oklch(0.6 0.17 30);--ok:oklch(0.76 0.08 160);--low:oklch(0.8 0.11 80);
+  background:var(--bg);color:var(--tx);font-family:"IBM Plex Sans",sans-serif}
+.t-ink .scr{padding:6px 24px 0}
+.t-ink .brand{display:flex;align-items:center;gap:10px;padding:10px 0 22px}
+.t-ink .seal{width:30px;height:30px;border-radius:5px;background:var(--seal);color:oklch(0.96 0.02 85);display:grid;place-items:center;font:500 17px/1 "Noto Serif SC",serif;transform:rotate(-4deg)}
+.t-ink .wm{font:500 15px/1 "Newsreader",serif;letter-spacing:.02em}
+.t-ink .kick{font:500 11px/1 "IBM Plex Sans";letter-spacing:.16em;text-transform:uppercase;color:var(--mu);display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.t-ink .kick::after{content:"";flex:1;height:1px;background:var(--line)}
+.t-ink h1{font:500 46px/1 "Newsreader",serif;letter-spacing:-.02em}
+.t-ink h2{font:500 30px/1.1 "Newsreader",serif;letter-spacing:-.01em;margin:4px 0 22px}
+.t-ink .lede{font:400 16px/1.45 "IBM Plex Sans";color:var(--mu);margin:10px 0 18px;max-width:28ch}
+.t-ink .lede b{color:var(--tx);font-weight:500}
+.t-ink .scripts{display:flex;align-items:baseline;gap:14px;padding:14px 0 26px}
+.t-ink .scripts span{font:500 24px/1 "Noto Serif SC","Noto Serif KR","Noto Serif JP","Noto Naskh Arabic",serif;color:var(--tx)}
+.t-ink .scripts em{font:400 12px/1.3 "IBM Plex Sans";font-style:normal;color:var(--mu);margin-left:auto;text-align:right}
+.t-ink ol{list-style:none;margin-bottom:24px}
+.t-ink li{display:grid;grid-template-columns:30px 1fr auto;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line)}
+.t-ink li:first-child{border-top:1px solid var(--line)}
+.t-ink .n{font:500 15px/1 "Noto Serif SC",serif;color:var(--mu)}
+.t-ink .nm{font:500 19px/1.2 "Newsreader",serif}
+.t-ink .st{grid-column:2/4;font:400 13px/1.4 "IBM Plex Sans";color:var(--mu);margin-top:3px}
+.t-ink .st.ok{color:var(--ok)}.t-ink .st.low{color:var(--low)}.t-ink .st.bad{color:var(--seal)}
+.t-ink .main{font:600 10px/1 "IBM Plex Sans";letter-spacing:.14em;color:var(--seal);border:1px solid var(--seal);padding:4px 6px 3px;border-radius:3px}
+.t-ink .note{display:flex;gap:12px;align-items:flex-start;font:400 14px/1.45 "IBM Plex Sans";padding:14px 16px;background:var(--raise);border-radius:6px;margin-bottom:24px}
+.t-ink .note::before{content:"";flex:none;width:8px;height:8px;margin-top:7px;background:var(--low);border-radius:1px;transform:rotate(45deg)}
+.t-ink .meter{height:2px;background:var(--line);margin:10px 0 8px}.t-ink .meter i{display:block;height:100%;background:var(--tx)}
+.t-ink .fig{display:flex;justify-content:space-between;align-items:baseline;font:400 14px/1.3 "IBM Plex Sans";color:var(--mu)}
+.t-ink .fig b{font:500 22px/1 "Newsreader",serif;color:var(--tx)}
+.t-ink .select{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--tx);font:500 20px/1 "Newsreader",serif;margin-bottom:10px}
+.t-ink .small{font:400 13px/1.45 "IBM Plex Sans";color:var(--mu);margin-bottom:24px}
+.t-ink .btn{margin-top:auto;margin-bottom:18px;text-align:center;padding:14px;border-radius:6px;background:var(--seal);color:oklch(0.97 0.015 85);font:500 15px/1 "IBM Plex Sans"}
+.t-ink .add{color:var(--mu)}.t-ink .add .nm{color:var(--mu)}
+.t-ink .tg{display:grid;grid-template-columns:1fr auto;gap:2px 16px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}
+.t-ink .tg b{font:500 16px/1.3 "IBM Plex Sans"}.t-ink .tg span{grid-column:1;font:400 13px/1.4 "IBM Plex Sans";color:var(--mu)}
+.t-ink .sw{grid-row:1/3;grid-column:2;width:42px;height:24px;border-radius:5px;border:1.5px solid var(--mu);position:relative}
+.t-ink .sw::after{content:"";position:absolute;left:3px;top:3px;width:15px;height:15px;border-radius:3px;background:var(--mu)}
+.t-ink .sw.on{background:var(--seal);border-color:var(--seal)}.t-ink .sw.on::after{left:auto;right:3px;background:oklch(0.96 0.02 85)}
+.t-ink .grp{margin-bottom:22px}
+.t-ink .bars{display:flex;align-items:flex-end;gap:12px;height:110px;margin:6px 0 6px;border-bottom:1px solid var(--line)}
+.t-ink .bars i{flex:1;background:var(--line);border-radius:2px 2px 0 0}.t-ink .bars i.now{background:var(--seal)}
+.t-ink .days{display:flex;gap:12px;font:400 11px/1 "IBM Plex Sans";color:var(--mu);margin-bottom:24px}.t-ink .days span{flex:1;text-align:center}
+.t-ink .seg{display:flex;border-bottom:1px solid var(--line)}.t-ink .seg span{flex:1;text-align:center;padding:10px 0;font:500 14px/1 "IBM Plex Sans";color:var(--mu)}
+.t-ink .seg span.on{color:var(--tx);box-shadow:inset 0 -2px 0 var(--seal)}
+.t-ink .row3{display:grid;grid-template-columns:1fr auto auto;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font:400 14px/1.2 "IBM Plex Sans";color:var(--mu)}
+.t-ink .row3 b{color:var(--tx);font-weight:500}
+.t-ink .tabs{display:flex;padding:10px 12px 16px;border-top:1px solid var(--line)}
+.t-ink .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;font:500 11px/1 "IBM Plex Sans";color:var(--mu);position:relative;padding-bottom:6px}
+.t-ink .tab.on{color:var(--tx)}.t-ink .tab.on::after{content:"";position:absolute;bottom:-4px;width:6px;height:6px;background:var(--seal);border-radius:1px}
+
+/* ============ 2. NIGHT MAJLIS ============ */
+.t-maj{--bg:oklch(0.165 0.014 50);--panel:oklch(0.215 0.02 52);--panel2:oklch(0.26 0.024 55);--line:oklch(0.3 0.02 55);--tx:oklch(0.94 0.025 80);--mu:oklch(0.72 0.03 70);--saf:oklch(0.8 0.14 75);--onsaf:oklch(0.22 0.04 60);--ok:oklch(0.78 0.11 150);--bad:oklch(0.68 0.16 32);
+  background:var(--bg);color:var(--tx);font-family:"Rubik",sans-serif}
+.t-maj .scr{padding:4px 18px 0}
+.t-maj .brand{display:flex;align-items:center;justify-content:space-between;padding:10px 4px 16px;font:600 17px/1 "Rubik"}
+.t-maj .brand small{font:400 12px/1 "Rubik";color:var(--mu)}
+.t-maj .hero{position:relative;border-radius:28px;padding:22px 22px 20px;background:radial-gradient(120% 90% at 0% 0%,oklch(0.42 0.09 70 / .55),transparent 60%),var(--panel);margin-bottom:22px;overflow:hidden}
+.t-maj .lamp{width:46px;height:46px;border-radius:50%;background:var(--saf);box-shadow:0 0 0 7px oklch(0.8 0.14 75 / .18),0 0 34px oklch(0.8 0.14 75 / .55);margin-bottom:18px}
+.t-maj h1{font:600 34px/1.05 "Rubik";letter-spacing:-.01em}
+.t-maj h2{font:600 28px/1.1 "Rubik";letter-spacing:-.01em;margin:6px 4px 18px}
+.t-maj .lede{font:400 15px/1.45 "Rubik";color:var(--mu);margin-top:8px}
+.t-maj .lede b{color:var(--tx);font-weight:500}
+.t-maj .chips{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.t-maj .chip2{display:flex;align-items:center;gap:7px;padding:8px 12px;border-radius:99px;background:oklch(0.15 0.012 50 / .6);font:500 13px/1 "Rubik"}
+.t-maj .chip2 i{width:8px;height:8px;border-radius:50%}
+.t-maj .lbl{font:500 13px/1 "Rubik";color:var(--mu);margin:0 4px 10px}
+.t-maj .list{border-radius:22px;background:var(--panel);margin-bottom:22px;overflow:hidden}
+.t-maj .it{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.t-maj .it:last-child{border-bottom:none}
+.t-maj .num{width:30px;height:30px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font:600 13px/1 "Rubik";color:var(--mu);flex:none}
+.t-maj .num.act{background:var(--saf);color:var(--onsaf)}
+.t-maj .tx{flex:1}.t-maj .tx b{display:block;font:500 16px/1.25 "Rubik"}.t-maj .tx span{font:400 13px/1.35 "Rubik";color:var(--mu)}
+.t-maj .tx span.ok{color:var(--ok)}.t-maj .tx span.low{color:var(--saf)}.t-maj .tx span.bad{color:var(--bad)}
+.t-maj .pill{font:600 11px/1 "Rubik";padding:6px 10px;border-radius:99px;background:oklch(0.8 0.14 75 / .16);color:var(--saf)}
+.t-maj .note{display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:22px;background:oklch(0.8 0.14 75 / .1);font:400 14px/1.4 "Rubik";margin-bottom:22px}
+.t-maj .note .gl{flex:none;width:34px;height:34px;border-radius:50%;background:oklch(0.8 0.14 75 / .18);color:var(--saf);display:grid;place-items:center;font:700 16px/1 "Rubik"}
+.t-maj .meter{height:10px;border-radius:99px;background:var(--panel2);margin:12px 0 8px;overflow:hidden}.t-maj .meter i{display:block;height:100%;border-radius:99px;background:var(--saf)}
+.t-maj .today{padding:18px;border-radius:22px;background:var(--panel);margin-bottom:22px}
+.t-maj .today .big{font:600 26px/1 "Rubik"}.t-maj .today .big small{font:400 14px/1 "Rubik";color:var(--mu);margin-left:6px}
+.t-maj .today p{font:400 13px/1.3 "Rubik";color:var(--mu)}
+.t-maj .select{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-radius:22px;background:var(--saf);color:var(--onsaf);font:600 17px/1 "Rubik";margin-bottom:10px}
+.t-maj .select small{display:block;font:500 12px/1 "Rubik";opacity:.75;margin-bottom:6px}
+.t-maj .small{font:400 13px/1.45 "Rubik";color:var(--mu);margin:0 6px 22px}
+.t-maj .btn{margin:auto 0 16px;text-align:center;padding:16px;border-radius:99px;border:1.5px solid var(--saf);color:var(--saf);font:600 15px/1 "Rubik"}
+.t-maj .sw{width:50px;height:30px;border-radius:99px;background:var(--panel2);position:relative;flex:none}
+.t-maj .sw::after{content:"";position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:var(--mu)}
+.t-maj .sw.on{background:var(--saf)}.t-maj .sw.on::after{left:auto;right:4px;background:var(--onsaf)}
+.t-maj .bars{display:flex;align-items:flex-end;gap:10px;height:120px;margin:16px 0 8px}
+.t-maj .bars i{flex:1;border-radius:99px;background:var(--panel2)}.t-maj .bars i.now{background:var(--saf)}
+.t-maj .days{display:flex;gap:10px;font:400 11px/1 "Rubik";color:var(--mu)}.t-maj .days span{flex:1;text-align:center}
+.t-maj .seg{display:flex;gap:6px;padding:6px;border-radius:99px;background:var(--panel)}.t-maj .seg span{flex:1;text-align:center;padding:11px 0;border-radius:99px;font:500 14px/1 "Rubik";color:var(--mu)}
+.t-maj .seg span.on{background:var(--saf);color:var(--onsaf)}
+.t-maj .tabs{margin:0 14px 14px;display:flex;padding:8px;border-radius:99px;background:var(--panel2)}
+.t-maj .tab{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:11px 0;border-radius:99px;font:500 13px/1 "Rubik";color:var(--mu)}
+.t-maj .tab span{display:none}
+.t-maj .tab.on{flex:1.9;background:var(--saf);color:var(--onsaf)}.t-maj .tab.on span{display:inline}
+
+/* ============ 3. PASSPORT ============ */
+.t-pp{--bg:oklch(0.235 0.045 195);--page:oklch(0.285 0.045 195);--line:oklch(0.38 0.045 195);--tx:oklch(0.94 0.02 95);--mu:oklch(0.74 0.035 160);--gold:oklch(0.82 0.11 85);--ok:oklch(0.8 0.12 160);--low:oklch(0.82 0.13 75);--bad:oklch(0.7 0.15 30);
+  background:var(--bg);color:var(--tx);font-family:"Archivo",sans-serif}
+.t-pp .scr{padding:4px 20px 0}
+.t-pp .brand{display:flex;align-items:center;gap:10px;padding:10px 0 16px;color:var(--gold);font:700 13px/1 "Archivo";font-stretch:75%;letter-spacing:.22em}
+.t-pp .brand svg{width:26px;height:26px;stroke:var(--gold);fill:none;stroke-width:1.2}
+.t-pp .page{position:relative;border-radius:14px;padding:18px 18px 16px;margin-bottom:20px;overflow:hidden;
+  background:repeating-radial-gradient(circle at 110% -10%,transparent 0 9px,oklch(0.82 0.11 85 / .07) 9px 10px),var(--page)}
+.t-pp .mono{font:400 10.5px/1.2 "Space Mono",monospace;letter-spacing:.08em;color:var(--mu);text-transform:uppercase}
+.t-pp h1{font:700 30px/1.05 "Archivo";font-stretch:80%;text-transform:uppercase;letter-spacing:.01em;margin:8px 0 6px}
+.t-pp h2{font:700 26px/1.05 "Archivo";font-stretch:80%;text-transform:uppercase;letter-spacing:.02em;margin:6px 0 18px}
+.t-pp .lede{font:400 14px/1.45 "Archivo";color:var(--mu)}
+.t-pp .stamps{display:flex;gap:10px;margin-top:16px}
+.t-pp .stamp{flex:1;padding:8px 6px 7px;border:2px solid currentColor;outline:1px solid currentColor;outline-offset:2px;border-radius:6px;text-align:center;font:700 12px/1.15 "Archivo";font-stretch:75%;letter-spacing:.06em;text-transform:uppercase}
+.t-pp .stamp small{display:block;font:400 9.5px/1.2 "Space Mono",monospace;letter-spacing:.02em;margin-top:3px}
+.t-pp .s1{color:var(--ok);transform:rotate(-5deg)}.t-pp .s2{color:var(--low);transform:rotate(3deg)}.t-pp .s3{color:var(--bad);transform:rotate(-2deg)}
+.t-pp .lbl{display:flex;justify-content:space-between;font:400 10.5px/1 "Space Mono";letter-spacing:.1em;text-transform:uppercase;color:var(--gold);margin:0 2px 10px}
+.t-pp .entry{display:grid;grid-template-columns:34px 1fr auto;gap:2px 10px;align-items:center;padding:12px 2px;border-top:1px dashed var(--line)}
+.t-pp .entry:last-of-type{border-bottom:1px dashed var(--line)}
+.t-pp .code{grid-row:1/3;font:700 13px/1 "Space Mono";color:var(--gold)}
+.t-pp .entry b{font:700 16px/1.1 "Archivo";font-stretch:85%;text-transform:uppercase;letter-spacing:.03em}
+.t-pp .entry span{grid-column:2;font:400 12.5px/1.35 "Archivo";color:var(--mu)}
+.t-pp .mini{grid-row:1/3;grid-column:3;font:700 10px/1 "Space Mono";letter-spacing:.06em;padding:5px 6px;border:1.5px solid currentColor;border-radius:4px;transform:rotate(-4deg)}
+.t-pp .entry span.code{grid-column:1;grid-row:1/3;font:700 13px/1 "Space Mono";color:var(--gold)}.t-pp .entry span.mini{font:700 10px/1 "Space Mono";letter-spacing:.06em}.t-pp .entry span.ok{color:var(--ok)}.t-pp .entry span.low{color:var(--low)}.t-pp .entry span.bad{color:var(--bad)}.t-pp .entry span.r{font:400 12px/1 "Space Mono";color:var(--tx)}.t-pp .entry span.mini,.t-pp .entry span.r{grid-column:3;grid-row:1/3}
+.t-pp .ok{color:var(--ok)}.t-pp .low{color:var(--low)}.t-pp .bad{color:var(--bad)}
+.t-pp .note{display:flex;gap:10px;padding:12px 14px;border:1px solid oklch(0.82 0.13 75 / .5);border-radius:10px;font:400 13.5px/1.4 "Archivo";margin:18px 0}
+.t-pp .note b{color:var(--low);font:700 12px/1.4 "Space Mono"}
+.t-pp .meter{display:flex;gap:3px;margin:10px 0 8px}.t-pp .meter i{flex:1;height:8px;border-radius:1px;background:var(--line)}.t-pp .meter i.f{background:var(--gold)}
+.t-pp .fig{display:flex;justify-content:space-between;font:400 13px/1.3 "Archivo";color:var(--mu)}.t-pp .fig b{color:var(--tx);font:700 20px/1 "Archivo";font-stretch:85%}
+.t-pp .mrz{margin-top:auto;padding:12px 0 14px;font:400 11px/1.5 "Space Mono";letter-spacing:.12em;color:oklch(0.74 0.035 160 / .7);word-break:break-all}
+.t-pp .select{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-radius:10px;border:1.5px solid var(--gold);margin-bottom:8px}
+.t-pp .select b{font:700 18px/1 "Archivo";font-stretch:85%;text-transform:uppercase;letter-spacing:.04em}
+.t-pp .small{font:400 12.5px/1.45 "Archivo";color:var(--mu);margin:0 2px 20px}
+.t-pp .btn{margin:16px 0 16px;text-align:center;padding:15px;border-radius:10px;background:var(--gold);color:oklch(0.22 0.04 195);font:700 14px/1 "Archivo";letter-spacing:.12em;text-transform:uppercase;font-stretch:85%}
+.t-pp .tg{display:grid;grid-template-columns:1fr auto;gap:3px 14px;align-items:center;padding:13px 2px;border-top:1px dashed var(--line)}
+.t-pp .tg b{font:600 15px/1.3 "Archivo"}.t-pp .tg span{grid-column:1;font:400 12.5px/1.4 "Archivo";color:var(--mu)}
+.t-pp .sw{grid-row:1/3;grid-column:2;font:700 11px/1 "Space Mono";letter-spacing:.08em;padding:7px 10px;border-radius:5px;border:1.5px solid var(--line);color:var(--mu)}
+.t-pp .sw.on{border-color:var(--gold);background:var(--gold);color:oklch(0.22 0.04 195)}
+.t-pp .bars{display:flex;align-items:flex-end;gap:9px;height:100px;margin:12px 0 6px}
+.t-pp .bars i{flex:1;background:repeating-linear-gradient(0deg,var(--line) 0 5px,transparent 5px 8px)}.t-pp .bars i.now{background:repeating-linear-gradient(0deg,var(--gold) 0 5px,transparent 5px 8px)}
+.t-pp .days{display:flex;gap:9px;font:400 10px/1 "Space Mono";color:var(--mu)}.t-pp .days span{flex:1;text-align:center}
+.t-pp .seg{display:flex;border:1.5px solid var(--line);border-radius:8px;overflow:hidden}.t-pp .seg span{flex:1;text-align:center;padding:10px 0;font:700 12px/1 "Space Mono";color:var(--mu);border-right:1px solid var(--line)}
+.t-pp .seg span:last-child{border-right:none}.t-pp .seg span.on{background:var(--gold);color:oklch(0.22 0.04 195)}
+.t-pp .tabs{display:flex;padding:10px 10px 16px;background:oklch(0.2 0.04 195);border-top:1px solid var(--line)}
+.t-pp .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font:600 10px/1 "Archivo";letter-spacing:.14em;text-transform:uppercase;font-stretch:80%;color:var(--mu)}
+.t-pp .tab.on{color:var(--gold)}.t-pp .tab.on .ic{stroke-width:2}
+
+/* ============ 4. SIGNAL ============ */
+.t-sig{--bg:oklch(0.165 0.005 150);--panel:oklch(0.205 0.006 150);--line:oklch(0.29 0.007 150);--tx:oklch(0.95 0.005 150);--mu:oklch(0.66 0.01 150);--lime:oklch(0.9 0.2 125);--onlime:oklch(0.2 0.03 130);--low:oklch(0.83 0.15 80);--bad:oklch(0.68 0.19 27);
+  background:var(--bg);color:var(--tx);font-family:"Geist",sans-serif}
+.t-sig .scr{padding:4px 18px 0}
+.t-sig .brand{display:flex;align-items:center;justify-content:space-between;padding:12px 2px 20px;font:500 14px/1 "Geist Mono"}
+.t-sig .brand b{font-weight:500}.t-sig .brand i{display:inline-block;width:8px;height:15px;background:var(--lime);vertical-align:-2px;margin-left:3px}
+.t-sig .brand small{font:400 11px/1 "Geist Mono";color:var(--mu)}
+.t-sig .k{font:500 10.5px/1 "Geist Mono";letter-spacing:.14em;text-transform:uppercase;color:var(--mu);margin:0 2px 10px;display:flex;justify-content:space-between}
+.t-sig h1{display:flex;align-items:center;gap:12px;font:600 44px/1 "Geist";letter-spacing:-.03em}
+.t-sig h1 i{width:14px;height:14px;background:var(--lime);box-shadow:0 0 18px oklch(0.9 0.2 125 / .6)}
+.t-sig h2{font:600 28px/1 "Geist";letter-spacing:-.02em;margin:6px 2px 20px}
+.t-sig .lede{font:400 15px/1.45 "Geist";color:var(--mu);margin:10px 2px 22px}
+.t-sig .lede b{color:var(--tx);font-weight:500}
+.t-sig .tbl{border:1px solid var(--line);border-radius:6px;margin-bottom:20px}
+.t-sig .tr{display:grid;grid-template-columns:22px 1fr auto;gap:4px 10px;align-items:center;padding:12px 12px;border-bottom:1px solid var(--line);font:400 14px/1.2 "Geist"}
+.t-sig .tr:last-child{border-bottom:none}
+.t-sig .tr .o{font:500 12px/1 "Geist Mono";color:var(--mu)}
+.t-sig .tr b{font-weight:500}.t-sig .tr .v{font:500 13px/1 "Geist Mono";text-align:right}
+.t-sig .tr .sub{grid-column:2/4;font:400 12px/1.3 "Geist Mono";color:var(--mu)}
+.t-sig .tag{font:500 10.5px/1 "Geist Mono";letter-spacing:.06em;padding:4px 6px;border-radius:3px}
+.t-sig .tag.ok{background:var(--lime);color:var(--onlime)}.t-sig .tag.low{background:oklch(0.83 0.15 80 / .16);color:var(--low)}.t-sig .tag.bad{background:oklch(0.68 0.19 27 / .18);color:var(--bad)}
+.t-sig .blocks{display:flex;gap:3px;margin:8px 0}.t-sig .blocks i{flex:1;height:14px;border-radius:1.5px;background:var(--line)}.t-sig .blocks i.f{background:var(--lime)}.t-sig .blocks i.l{background:var(--low)}
+.t-sig .note{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:12px;border-radius:6px;background:oklch(0.83 0.15 80 / .09);font:400 13.5px/1.4 "Geist";margin-bottom:20px}
+.t-sig .note .tag{align-self:start}
+.t-sig .fig{display:flex;justify-content:space-between;align-items:baseline;font:400 13px/1 "Geist Mono";color:var(--mu)}.t-sig .fig b{font:500 20px/1 "Geist Mono";color:var(--tx)}
+.t-sig .select{display:flex;justify-content:space-between;align-items:center;padding:14px;border-radius:6px;background:var(--panel);border:1px solid var(--line);font:500 16px/1 "Geist";margin-bottom:8px}
+.t-sig .select small{font:400 11px/1 "Geist Mono";color:var(--mu)}
+.t-sig .small{font:400 12.5px/1.45 "Geist";color:var(--mu);margin:0 2px 20px}
+.t-sig .btn{margin:auto 0 16px;display:flex;justify-content:space-between;padding:15px 16px;border-radius:6px;background:var(--lime);color:var(--onlime);font:600 14px/1 "Geist"}
+.t-sig .tg{display:grid;grid-template-columns:1fr auto;gap:3px 14px;align-items:center;padding:13px 12px;border-bottom:1px solid var(--line)}
+.t-sig .tg:last-child{border-bottom:none}
+.t-sig .tg b{font:500 15px/1.3 "Geist"}.t-sig .tg span{grid-column:1;font:400 12.5px/1.4 "Geist";color:var(--mu)}
+.t-sig .sw{grid-row:1/3;grid-column:2;width:44px;height:24px;border-radius:4px;background:var(--line);position:relative}
+.t-sig .sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:2px;background:var(--mu)}
+.t-sig .sw.on{background:var(--lime)}.t-sig .sw.on::after{left:auto;right:3px;background:var(--onlime)}
+.t-sig .bars{display:flex;align-items:flex-end;gap:8px;height:100px;margin:12px 0 6px;padding-bottom:1px;border-bottom:1px solid var(--line)}
+.t-sig .bars i{flex:1;background:var(--line);border-radius:2px 2px 0 0}.t-sig .bars i.now{background:var(--lime)}
+.t-sig .days{display:flex;gap:8px;font:400 10.5px/1 "Geist Mono";color:var(--mu);margin-bottom:20px}.t-sig .days span{flex:1;text-align:center}
+.t-sig .seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}.t-sig .seg span{flex:1;text-align:center;padding:11px 0;font:500 12.5px/1 "Geist Mono";color:var(--mu)}
+.t-sig .seg span.on{background:var(--tx);color:var(--bg)}
+.t-sig .tabs{display:flex;border-top:1px solid var(--line);padding:0 8px 14px}
+.t-sig .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:12px;font:500 10.5px/1 "Geist Mono";letter-spacing:.04em;color:var(--mu);position:relative}
+.t-sig .tab.on{color:var(--lime)}.t-sig .tab.on::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:2px;background:var(--lime)}
+</style></head><body>
+<div id="out"></div>
+<script>
+const I = {
+  home:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/></svg>',
+  tr:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 5h10v7H8.5L5 15z"/><path d="M14 9h6v8.5L17 15h-5v-3"/></svg>',
+  opt:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
+  use:'<svg class="ic" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5"/></svg>',
+};
+const TABS=[['home','Home'],['tr','Translators'],['opt','Options'],['use','Usage']];
+const tabs=(on,label=x=>x)=>`<div class="tabs">${TABS.map(([k,n])=>`<div class="tab ${k===on?'on':''}">${I[k]}<span>${label(n)}</span></div>`).join('')}</div>`;
+const tabsAlways=(on)=>tabs(on).replace(/<span>/g,'<span style="display:inline">');
+const sb='<div class="sb"><span>11:42</span><span>4G  31%</span></div>';
+const phone=(cls,cap,body,tabbar)=>`<div><div class="cap">${cap}</div><div class="phone ${cls}">${sb}<div class="scr">${body}</div>${tabbar}</div></div>`;
+const WEEK=[22,35,18,41,27,30,18.4], DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Today'];
+const bars=()=>`<div class="bars">${WEEK.map((v,i)=>`<i class="${i===6?'now':''}" style="height:${v/41*100}%"></i>`).join('')}</div><div class="days">${DAYS.map(d=>`<span>${d}</span>`).join('')}</div>`;
+const OPTS=[
+ ['Friends’ messages',[['Quick mode','Faster. Skips the slang notes.',1],['Show how to say it','Pronunciation under each message.',1],['Arabic in English letters','Also catches 3arabizi. May catch some English.',0]]],
+ ['My replies',[['Double-check my reply','Shows your reply back in English. 1 extra request.',0],['Second opinion','Asks another translator when a message is unclear.',0]]],
+];
+
+/* ---------- 1. SUMI & SEAL ---------- */
+function ink(){
+ const c='t-ink', brand='<div class="brand"><span class="seal">译</span><span class="wm">DM Translator</span></div>';
+ const home=brand+`<div class="kick">Status</div><h1>Ready.</h1>
+  <p class="lede"><b>Groq</b> is translating. Gemini is resting until 11:52.</p>
+  <div class="scripts"><span>ع</span><span>文</span><span>한</span><span>あ</span><em>Arabic · Chinese<br>Korean · Japanese</em></div>
+  <div class="note">OpenRouter has 8 free translations left today. It refills at 08:00.</div>
+  <div class="kick">Today</div>
+  <div class="fig"><span><b>42</b> translations</span><span>18.4k of 100k tokens</span></div><div class="meter"><i style="width:18%"></i></div>
+  <div class="kick" style="margin-top:26px">Setup</div><div class="fig" style="color:var(--tx)"><span>Reading Instagram and TikTok</span><span style="color:var(--ok)">On</span></div>`;
+ const tr=brand+`<h2>Translators</h2><div class="kick">Main</div>
+  <div class="select"><span>Groq</span><span style="font-size:14px;color:var(--mu)">Change</span></div>
+  <p class="small">If the main one can't answer, the next in line takes over.</p>
+  <div class="kick">In line</div>
+  <ol><li><span class="n">一</span><span class="nm">Groq</span><span class="main">MAIN</span><span class="st ok">980 of 1,000 left today</span></li>
+  <li><span class="n">二</span><span class="nm">OpenRouter</span><span></span><span class="st low">8 of 50 free left today</span></li>
+  <li><span class="n">三</span><span class="nm">Gemini</span><span></span><span class="st bad">Resting until 11:52, too many requests</span></li>
+  <li class="add"><span class="n">+</span><span class="nm">Mistral</span><span></span><span class="st">Not connected. Tap to add a key.</span></li></ol>
+  <div class="btn">Check all connections</div>`;
+ const opt=brand+`<h2>Options</h2>`+OPTS.map(([g,rows])=>`<div class="grp"><div class="kick">${g}</div>${rows.map(([t,d,on])=>`<div class="tg"><b>${t}</b><span>${d}</span><i class="sw ${on?'on':''}"></i></div>`).join('')}</div>`).join('');
+ const use=brand+`<h2>Usage</h2><div class="kick">Today</div>
+  <div class="fig"><span><b>18.4k</b> tokens</span><span>of 100k budget</span></div><div class="meter"><i style="width:18%"></i></div>
+  <div style="margin:14px 0 24px"><div class="row3"><b>Groq</b><span>31 req</span><span>12.1k</span></div><div class="row3"><b>OpenRouter</b><span>8 req</span><span>4.0k</span></div><div class="row3"><b>Gemini</b><span>3 req</span><span>2.3k</span></div></div>
+  <div class="kick">Last 7 days</div>${bars()}<div class="kick">Daily budget</div><div class="seg"><span>Off</span><span>50k</span><span class="on">100k</span><span>250k</span></div>`;
+ return {id:'ink',name:'1 · Sumi & Seal',tag:'Calligraphy ink at night. Warm ink-black paper, cream text, and one red seal stamp used only for what matters most: the brand mark, the main translator and switches that are on. Hairlines instead of boxes; serif headings like a printed page.',
+  sw:[['Ink','oklch(0.175 0.008 60)','background'],['Ink raised','oklch(0.215 0.01 60)','notices'],['Hairline','oklch(0.32 0.012 65)','dividers'],['Paper','oklch(0.93 0.02 85)','text'],['Ash','oklch(0.7 0.018 75)','secondary'],['Seal','oklch(0.6 0.17 30)','accent · resting'],['Jade','oklch(0.76 0.08 160)','fine'],['Ochre','oklch(0.8 0.11 80)','almost']],
+  spec:`<p style="font:500 34px/1 Newsreader">Ready.</p><small>Newsreader 500 · 46 / 30 / 19</small><p style="font:400 15px/1.4 'IBM Plex Sans';margin-top:10px">Groq is translating.</p><small>IBM Plex Sans 400/500 · 16 / 14 / 13 / 11 caps</small>`,
+  rules:['Radius 5–6px, nearly square','No cards: hairline lists','Red is rare: under 10% of the screen','Order shown as 一 二 三','Script marks ع 文 한 あ as identity'],
+  screens:[phone(c,'Home',home,tabs('home')),phone(c,'Translators',tr,tabs('tr')),phone(c,'Options',opt,tabs('opt')),phone(c,'Usage',use,tabs('use'))]};
+}
+
+/* ---------- 2. NIGHT MAJLIS ---------- */
+function maj(){
+ const c='t-maj', brand='<div class="brand"><span>DM Translator</span><small>Instagram · TikTok</small></div>';
+ const t=on=>tabs(on);
+ const home=brand+`<div class="hero"><div class="lamp"></div><h1>Ready to<br>translate</h1><p class="lede"><b>Groq</b> is on it. Gemini is resting until 11:52.</p>
+   <div class="chips"><span class="chip2"><i style="background:var(--ok)"></i>Groq</span><span class="chip2"><i style="background:var(--saf)"></i>OpenRouter</span><span class="chip2"><i style="background:var(--bad)"></i>Gemini</span></div></div>
+  <div class="note"><span class="gl">!</span><span>OpenRouter has <b>8 free</b> translations left today. Refills at 08:00.</span></div>
+  <div class="today"><div class="big">42<small>translations today</small></div><div class="meter"><i style="width:18%"></i></div><p>18.4k of your 100k daily tokens</p></div>
+  <div class="list"><div class="it"><div class="tx"><b>Reading Instagram and TikTok</b><span class="ok">On · all permissions given</span></div></div></div>`;
+ const tr=brand+`<h2>Translators</h2><div class="select"><div><small>Main translator</small>Groq</div><span>Change</span></div>
+  <p class="small">If the main one can't answer, the next in line takes over.</p><div class="lbl">In line</div>
+  <div class="list"><div class="it"><span class="num act">1</span><div class="tx"><b>Groq</b><span class="ok">980 of 1,000 left today</span></div><span class="pill">Main</span></div>
+  <div class="it"><span class="num">2</span><div class="tx"><b>OpenRouter</b><span class="low">8 of 50 free left today</span></div></div>
+  <div class="it"><span class="num">3</span><div class="tx"><b>Gemini</b><span class="bad">Resting until 11:52</span></div></div></div>
+  <div class="list"><div class="it"><span class="num">+</span><div class="tx"><b>Mistral</b><span>Not connected. Tap to add a key.</span></div></div></div>
+  <div class="btn">Check all connections</div>`;
+ const opt=brand+`<h2>Options</h2>`+OPTS.map(([g,rows])=>`<div class="lbl">${g}</div><div class="list">${rows.map(([tt,d,on])=>`<div class="it"><div class="tx"><b>${tt}</b><span>${d}</span></div><i class="sw ${on?'on':''}"></i></div>`).join('')}</div>`).join('');
+ const use=brand+`<h2>Usage</h2><div class="today"><div class="big">18.4k<small>tokens today</small></div><div class="meter"><i style="width:18%"></i></div><p>Budget 100k · pauses at 100%</p></div>
+  <div class="list"><div class="it"><span class="num act">1</span><div class="tx"><b>Groq</b><span>31 requests</span></div><b>12.1k</b></div><div class="it"><span class="num">2</span><div class="tx"><b>OpenRouter</b><span>8 requests</span></div><b>4.0k</b></div><div class="it"><span class="num">3</span><div class="tx"><b>Gemini</b><span>3 requests</span></div><b>2.3k</b></div></div>
+  <div class="lbl">Last 7 days</div>${bars()}`;
+ return {id:'maj',name:'2 · Night Majlis',tag:'A late-night sitting room. Warm brown-black (never blue-grey), cream text and a saffron "lamp" that glows when the app is ready. Big soft shapes and generous spacing, cosy rather than techy.',
+  sw:[['Night','oklch(0.165 0.014 50)','background'],['Ember','oklch(0.215 0.02 52)','panels'],['Ember 2','oklch(0.26 0.024 55)','tracks'],['Cream','oklch(0.94 0.025 80)','text'],['Dune','oklch(0.72 0.03 70)','secondary'],['Saffron','oklch(0.8 0.14 75)','accent · almost'],['Mint','oklch(0.78 0.11 150)','fine'],['Clay','oklch(0.68 0.16 32)','resting']],
+  spec:`<p style="font:600 32px/1.05 Rubik">Ready to translate</p><small>Rubik 600 · 34 / 28 / 16</small><p style="font:400 15px/1.4 Rubik;margin-top:10px">Groq is on it.</p><small>Rubik 400/500 · 15 / 13 (also covers Arabic script)</small>`,
+  rules:['Radius 22–28px, pills everywhere','The lamp = app status','Saffron fills the one main action','Floating pill tab bar','Numbers show the fallback order'],
+  screens:[phone(c,'Home',home,t('home')),phone(c,'Translators',tr,t('tr')),phone(c,'Options',opt,t('opt')),phone(c,'Usage',use,t('use'))]};
+}
+
+/* ---------- 3. PASSPORT ---------- */
+function pp(){
+ const c='t-pp', emb='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7.5h14M5 16.5h14"/></svg>';
+ const brand=`<div class="brand">${emb}DM TRANSLATOR</div>`;
+ const home=brand+`<div class="page"><div class="mono">Holder status</div><h1>Cleared to<br>translate</h1><p class="lede">Groq is translating. Gemini is resting until 11:52.</p>
+   <div class="stamps"><div class="stamp s1">Groq<small>IN USE</small></div><div class="stamp s2">OpenRouter<small>8 LEFT</small></div><div class="stamp s3">Gemini<small>RESTS 11:52</small></div></div></div>
+  <div class="lbl"><span>Today</span><span>12 Dec</span></div>
+  <div class="fig"><span><b>42</b> translations</span><span>18.4k / 100k tokens</span></div>
+  <div class="meter">${Array.from({length:24},(_,i)=>`<i class="${i<4?'f':''}"></i>`).join('')}</div>
+  <div class="note"><b>NOTE</b><span>OpenRouter has 8 free translations left today. Refills at 08:00.</span></div>
+  <div class="fig"><span style="color:var(--tx)">Reading Instagram and TikTok</span><span class="ok" style="font:700 11px/1.4 'Space Mono'">GRANTED</span></div>
+  <div class="mrz">P&lt;DMT&lt;&lt;GROQ&lt;OPENROUTER&lt;GEMINI&lt;&lt;&lt;&lt;&lt;&lt;<br>AR&lt;ZH&lt;KO&lt;JA&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;0912</div>`;
+ const tr=brand+`<h2>Translators</h2><div class="lbl"><span>Main</span></div>
+  <div class="select"><b>Groq</b><span class="mono" style="color:var(--gold)">Change</span></div><p class="small">If the main one can't answer, the next in line takes over.</p>
+  <div class="lbl"><span>In line</span><span>Status</span></div>
+  <div class="entry"><span class="code">01</span><b>Groq</b><span class="mini ok">MAIN</span><span>980 of 1,000 left today</span></div>
+  <div class="entry"><span class="code">02</span><b>OpenRouter</b><span class="mini low">LOW</span><span>8 of 50 free left today</span></div>
+  <div class="entry"><span class="code">03</span><b>Gemini</b><span class="mini bad">RESTING</span><span>Back at 11:52, too many requests</span></div>
+  <div class="entry" style="opacity:.6"><span class="code">+</span><b>Mistral</b><span></span><span>Not connected. Tap to add a key.</span></div>
+  <div class="btn">Check all connections</div>`;
+ const opt=brand+`<h2>Options</h2>`+OPTS.map(([g,rows])=>`<div class="lbl" style="margin-top:6px"><span>${g}</span></div><div style="margin-bottom:18px;border-bottom:1px dashed var(--line)">${rows.map(([t,d,on])=>`<div class="tg"><b>${t}</b><span>${d}</span><i class="sw ${on?'on':''}">${on?'ON':'OFF'}</i></div>`).join('')}</div>`).join('');
+ const use=brand+`<h2>Usage</h2><div class="page"><div class="mono">Today</div><div class="fig" style="margin-top:8px"><span><b>18.4k</b> tokens</span><span>of 100k budget</span></div>
+   <div class="meter">${Array.from({length:24},(_,i)=>`<i class="${i<4?'f':''}"></i>`).join('')}</div>
+   <div class="entry" style="border-top:none"><span class="code">01</span><b>Groq</b><span class="mono r">12.1k</span><span>31 requests</span></div>
+   <div class="entry"><span class="code">02</span><b>OpenRouter</b><span class="mono r">4.0k</span><span>8 requests</span></div></div>
+  <div class="lbl"><span>Last 7 days</span></div>${bars()}<div class="lbl" style="margin-top:18px"><span>Daily budget</span></div><div class="seg"><span>OFF</span><span>50K</span><span class="on">100K</span><span>250K</span></div>`;
+ return {id:'pp',name:'3 · Passport',tag:'A travel document for talking across borders. Deep teal leather cover, gold foil, and each translator shown as a visa stamp with its status. Little details like the machine-readable line make it personal and playful.',
+  sw:[['Cover','oklch(0.235 0.045 195)','background'],['Page','oklch(0.285 0.045 195)','panels'],['Perforation','oklch(0.38 0.045 195)','dividers'],['Vellum','oklch(0.94 0.02 95)','text'],['Sage','oklch(0.74 0.035 160)','secondary'],['Gold foil','oklch(0.82 0.11 85)','accent'],['Visa green','oklch(0.8 0.12 160)','fine'],['Rust','oklch(0.7 0.15 30)','resting']],
+  spec:`<p style="font:700 28px/1 Archivo;font-stretch:80%;text-transform:uppercase">Cleared to translate</p><small>Archivo Condensed 700 caps · 30 / 26 / 16</small><p style="font:400 12px/1.4 'Space Mono';margin-top:10px;letter-spacing:.08em">P&lt;DMT&lt;&lt;GROQ 980/1000</p><small>Space Mono for codes · Archivo 400 for body</small>`,
+  rules:['Radius 6–14px','Stamps = status, slightly rotated','Dashed perforation dividers','Gold only for main action & labels','Guilloche pattern on hero page'],
+  screens:[phone(c,'Home',home,tabs('home')),phone(c,'Translators',tr,tabs('tr')),phone(c,'Options',opt,tabs('opt')),phone(c,'Usage',use,tabs('use'))]};
+}
+
+/* ---------- 4. SIGNAL ---------- */
+function sig(){
+ const c='t-sig', brand='<div class="brand"><span><b>dm/translator</b><i></i></span><small>v0.9.1</small></div>';
+ const blocks=(f,n=20,cls='f')=>`<div class="blocks">${Array.from({length:n},(_,i)=>`<i class="${i<f?cls:''}"></i>`).join('')}</div>`;
+ const home=brand+`<div class="k"><span>Status</span><span>11:42</span></div><h1><i></i>Ready</h1><p class="lede"><b>Groq</b> is translating. Gemini rests until 11:52.</p>
+  <div class="tbl"><div class="tr"><span class="o">1</span><b>Groq</b><span class="tag ok">ACTIVE</span><span class="sub">980/1000 requests left today</span></div>
+  <div class="tr"><span class="o">2</span><b>OpenRouter</b><span class="tag low">LOW</span><span class="sub">8/50 free left today</span></div>
+  <div class="tr"><span class="o">3</span><b>Gemini</b><span class="tag bad">REST 11:52</span><span class="sub">too many requests</span></div></div>
+  <div class="k"><span>Today</span><span>42 translations</span></div><div class="fig"><b>18.4k</b><span>/ 100k tokens</span></div>${blocks(4)}
+  <div class="k" style="margin-top:22px"><span>Setup</span></div><div class="tbl"><div class="tr" style="grid-template-columns:1fr auto"><b>Reading Instagram and TikTok</b><span class="tag ok">ON</span></div></div>`;
+ const tr=brand+`<h2>Translators</h2><div class="k"><span>Main</span></div><div class="select"><span>Groq</span><small>CHANGE</small></div>
+  <p class="small">If the main one can't answer, the next in line takes over.</p><div class="k"><span>In line</span><span>Left today</span></div>
+  <div class="tbl"><div class="tr"><span class="o">1</span><b>Groq</b><span class="v">980/1000</span><span class="sub" style="grid-column:2/4">${blocks(19,20)}</span></div>
+  <div class="tr"><span class="o">2</span><b>OpenRouter</b><span class="v" style="color:var(--low)">8/50</span><span class="sub" style="grid-column:2/4">${blocks(3,20,'l')}</span></div>
+  <div class="tr"><span class="o">3</span><b>Gemini</b><span class="tag bad">REST 11:52</span><span class="sub">resting after "too many requests"</span></div>
+  <div class="tr" style="opacity:.6"><span class="o">+</span><b>Mistral</b><span class="v">ADD KEY</span></div></div>
+  <div class="btn"><span>Check all connections</span><span>→</span></div>`;
+ const opt=brand+`<h2>Options</h2>`+OPTS.map(([g,rows])=>`<div class="k"><span>${g}</span></div><div class="tbl">${rows.map(([t,d,on])=>`<div class="tg"><b>${t}</b><span>${d}</span><i class="sw ${on?'on':''}"></i></div>`).join('')}</div>`).join('');
+ const use=brand+`<h2>Usage</h2><div class="k"><span>Today</span><span>budget 100k</span></div><div class="fig"><b>18.4k</b><span>18% used</span></div>${blocks(4)}
+  <div class="tbl" style="margin-top:14px"><div class="tr"><span class="o">1</span><b>Groq</b><span class="v">12.1k · 31</span></div><div class="tr"><span class="o">2</span><b>OpenRouter</b><span class="v">4.0k · 8</span></div><div class="tr"><span class="o">3</span><b>Gemini</b><span class="v">2.3k · 3</span></div></div>
+  <div class="k"><span>Last 7 days</span><span>tokens</span></div>${bars()}<div class="k"><span>Daily budget</span></div><div class="seg"><span>off</span><span>50k</span><span class="on">100k</span><span>250k</span></div>`;
+ return {id:'sig',name:'4 · Signal',tag:'A precise instrument. Near-black with a hint of green, crisp text, and one electric lime that only ever means "working". Status reads like a table, numbers are monospaced, quota shows as blocks you can count.',
+  sw:[['Carbon','oklch(0.165 0.005 150)','background'],['Panel','oklch(0.205 0.006 150)','inputs'],['Grid','oklch(0.29 0.007 150)','lines · tracks'],['White','oklch(0.95 0.005 150)','text'],['Fog','oklch(0.66 0.01 150)','secondary'],['Lime','oklch(0.9 0.2 125)','working'],['Amber','oklch(0.83 0.15 80)','almost'],['Signal red','oklch(0.68 0.19 27)','resting']],
+  spec:`<p style="font:600 34px/1 Geist;letter-spacing:-.03em">Ready</p><small>Geist 600 · 44 / 28 / 15</small><p style="font:500 14px/1.4 'Geist Mono';margin-top:10px">980/1000 · 18.4k</p><small>Geist Mono for every number and label</small>`,
+  rules:['Radius 3–6px, sharp','Lime = working, nothing else','Tables over cards','Quota as countable blocks','Tab indicator on top edge'],
+  screens:[phone(c,'Home',home,tabs('home')),phone(c,'Translators',tr,tabs('tr')),phone(c,'Options',opt,tabs('opt')),phone(c,'Usage',use,tabs('use'))]};
+}
+
+document.getElementById('out').innerHTML=[ink(),maj(),pp(),sig()].map(t=>`<section class="board" id="${t.id}"><h1>${t.name}</h1><p class="tag">${t.tag}</p>
+ <div class="schema"><div><h3>Colour roles</h3><div class="sw">${t.sw.map(([n,v,r])=>`<div class="chip"><i style="background:${v}"></i><b>${n}</b><span>${r}</span></div>`).join('')}</div></div>
+ <div class="spec"><h3>Type</h3>${t.spec}</div><div class="rules">${t.rules.map(r=>`<span>${r}</span>`).join('')}</div></div>
+ <div class="grid">${t.screens.join('')}</div></section>`).join('');
+</script></body></html>
