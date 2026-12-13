@@ -172,13 +172,13 @@ private fun OutgoingUiState.Error.message(): String = when (error) {
     OutgoingError.OTHER -> "Something went wrong with the translation request. Try again, or run Test connection in settings."
 }
 
-/** Short name of a reply language, as shown on buttons. */
+/** English name of a reply language, as shown on buttons and headers. */
 internal fun TargetLang.label(): String = when (this) {
     TargetLang.GULF_ARABIC -> "Gulf Arabic"
-    TargetLang.MANDARIN -> "中文"
-    TargetLang.CANTONESE -> "粵語"
-    TargetLang.KOREAN -> "한국어"
-    TargetLang.JAPANESE -> "日本語"
+    TargetLang.MANDARIN -> "Mandarin"
+    TargetLang.CANTONESE -> "Cantonese"
+    TargetLang.KOREAN -> "Korean"
+    TargetLang.JAPANESE -> "Japanese"
 }
 
 internal fun seconds(ms: Long): String = "%.1f s".format(java.util.Locale.US, ms / 1000.0)

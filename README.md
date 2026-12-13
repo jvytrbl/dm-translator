@@ -7,7 +7,7 @@ Gulf/Saudi Arabic, Chinese (Mandarin and Cantonese), Korean and Japanese:
   Chinese (Mandarin or Cantonese), Korean or Japanese message (grey bubble) with its English (blue
   bubble), how to pronounce it, tone, an amber "unclear" tag when the meaning is unsure, and slang
   notes on tap.
-- **Your reply → Gulf Arabic / 中文 / 粵語 / 한국어 / 日本語.** Type in English, tap **Translate** on
+- **Your reply → Gulf Arabic / Mandarin / Cantonese / Korean / Japanese.** Type in English, tap **Translate** on
   the card, check "This says: …", tap **Use it**. Your draft is replaced; **you** press Send.
 - **Reply ideas.** Tap **Suggest** for 3 short replies in their language, each with its English
   meaning. **Use** puts one into an empty message box; **you** press Send.
@@ -72,7 +72,7 @@ message text is stored.
 Settings: primary provider, model IDs, Gemini thinking level, Groq thinking level (low by default), show pronunciation, Arabizi detection, "Check my
 replies" (back-translation), second opinion on unclear messages, quick mode.
 
-The **→ Gulf Arabic / → 中文** entries also appear in the text-selection menu of apps that allow it
+The **→ Gulf Arabic / → Mandarin** entries also appear in the text-selection menu of apps that allow it
 (e.g. Chrome). Instagram's own menu doesn't show them, which is why the bar has a Translate button.
 
 ---
