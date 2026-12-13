@@ -25,7 +25,8 @@ Translations come from Google Gemini (default) or Groq, using your own API keys.
   before the message on screen as background, including your own messages. They are not translated
   or stored.
 - Nothing is written to disk except your settings and your API keys, which are encrypted with the
-  Android Keystore. Translations are kept in memory only.
+  Android Keystore. Translations are kept in memory only, and one not seen on screen for an hour
+  is forgotten (it's redone with fresh context if it comes back).
 - The accessibility service reads text in Instagram only. Its only action is replacing the text in
   Instagram's message box when you tap **Use it**. It never sends, taps or takes screenshots.
 
@@ -61,12 +62,12 @@ The app's Setup section shows a ✓ for each step.
 
 | On the card | What it does |
 |---|---|
-| Swipe the bubbles left / right | Newer / older message (last 10); dots show where you are. A new message jumps back to the newest |
+| Swipe the bubbles left / right | Newer / older message among those on screen (up to 10); dots show where you are. A new message jumps back to the newest. Opening another chat starts the card empty |
 | Tap the bubbles | Slang notes for this message (fetched on tap in quick mode) |
 | `unclear · or "…"` | The meaning is unclear; this is the other possible reading |
 | Translate | Translate the reply you typed in Instagram's message box; tap a language to switch |
 | Suggest | 3 reply ideas for the message on the card (one extra request) |
-| ⋯ | Pause, Hide (shrink to a 文 bubble; tap it to bring the card back), Reset spot, Settings |
+| ⋯ | Pause, Hide (shrink to a 文 bubble; tap it to bring the card back), Clear memory (forget stored translations; what's on screen is redone), Reset spot, Settings |
 | Grey line at the top | Drag the card anywhere; it remembers the spot. The 文 bubble can be dragged too |
 
 Outside a chat (comments, captions, Notes) the 文 bubble shows how many foreign lines are on screen

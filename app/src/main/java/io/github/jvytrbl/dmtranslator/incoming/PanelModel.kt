@@ -65,4 +65,5 @@ interface PanelActions {
     fun openSettings()
     fun requestDetails(key: String)
     fun translateNew()
+    fun clearMemory()
 }

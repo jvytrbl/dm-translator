@@ -301,4 +301,39 @@ class IncomingFeedTest {
         runCurrent()
         assertEquals(listOf(emptyList<String>()), e.contexts)
     }
+
+    @Test fun `a translation not seen for the expiry time is redone when it comes back`() = runTest {
+        val e = Env(this, FeedConfig(unusedExpiryMs = 120_000))
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        e.feed.onScreen(cands(Fixtures.CHINESE))
+        runCurrent()
+        advanceTimeBy(130_000)
+        e.feed.onScreen(cands(Fixtures.CHINESE))
+        runCurrent()
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(listOf(listOf(Fixtures.KHAYES), listOf(Fixtures.CHINESE), listOf(Fixtures.KHAYES)), e.calls)
+    }
+
+    @Test fun `a translation kept on screen does not expire`() = runTest {
+        val e = Env(this, FeedConfig(unusedExpiryMs = 120_000))
+        repeat(4) {
+            e.feed.onScreen(cands(Fixtures.KHAYES))
+            runCurrent()
+            advanceTimeBy(60_000)
+        }
+        assertEquals(listOf(listOf(Fixtures.KHAYES)), e.calls)
+    }
+
+    @Test fun `clear memory empties the card and the next scan translates again`() = runTest {
+        val e = Env(this)
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        e.feed.clearMemory()
+        assertTrue(e.feed.entries.value.isEmpty())
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(listOf(listOf(Fixtures.KHAYES), listOf(Fixtures.KHAYES)), e.calls)
+    }
 }

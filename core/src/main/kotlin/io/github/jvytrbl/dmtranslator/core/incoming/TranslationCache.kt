@@ -48,6 +48,10 @@ class TranslationCache(private val capacity: Int) {
         map[key] = value
     }
 
+    fun remove(key: String) {
+        map.remove(key)
+    }
+
     val size: Int get() = map.size
 
     fun clear() = map.clear()

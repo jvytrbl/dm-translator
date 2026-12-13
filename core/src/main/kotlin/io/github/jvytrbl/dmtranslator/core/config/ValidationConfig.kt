@@ -90,6 +90,8 @@ data class FeedConfig(
     val contextMessages: Int = 4,
     /** Each background line is cut to this many characters to keep requests small. */
     val contextMaxChars: Int = 300,
+    /** A stored translation not seen on screen for this long is dropped, and redone with fresh context if it comes back. */
+    val unusedExpiryMs: Long = 60 * 60_000,
 )
 
 /** Daily token budget. Totals come from what the providers report (see UsageLedger). */

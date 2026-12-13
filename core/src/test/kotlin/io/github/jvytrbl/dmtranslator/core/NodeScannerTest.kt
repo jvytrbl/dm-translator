@@ -16,6 +16,7 @@ class NodeScannerTest {
         override val contentDescription: CharSequence? = null,
         override val isEditable: Boolean = false,
         override val viewId: String? = null,
+        override val isVisible: Boolean = true,
         val kids: List<N?> = emptyList(),
     ) : ScanNode {
         override val childCount: Int get() = kids.size
@@ -109,5 +110,17 @@ class NodeScannerTest {
     @Test fun `tiny visible strings do not knock out labels`() {
         val root = N(kids = listOf(N(text = "·"), N(text = "a"), N(contentDescription = "رسالة صوتية · a")))
         assertEquals(listOf("·", "a", "رسالة صوتية · a"), scanner.scan(root).messageTexts())
+    }
+
+    @Test fun `messages loaded just off screen are left out when only visible text is asked for`() {
+        val root = N(kids = listOf(N(text = "old, scrolled away", isVisible = false), N(text = "on screen")))
+        val r = scanner.scan(root)
+        assertEquals(listOf("on screen"), r.messageTexts(visibleOnly = true))
+        assertEquals(listOf("old, scrolled away", "on screen"), r.messageTexts())
+    }
+
+    @Test fun `if nothing reports being on screen, everything is kept`() {
+        val root = N(isVisible = false, kids = listOf(N(text = "a", isVisible = false), N(text = "b", isVisible = false)))
+        assertEquals(listOf("a", "b"), scanner.scan(root).messageTexts(visibleOnly = true))
     }
 }

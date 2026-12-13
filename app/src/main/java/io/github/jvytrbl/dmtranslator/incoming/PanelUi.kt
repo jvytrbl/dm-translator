@@ -475,11 +475,13 @@ private fun Dots(count: Int, index: Int) {
 @Composable
 private fun Menu(paused: Boolean, actions: PanelActions, close: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Mini(if (paused) "Resume" else "Pause") { actions.togglePause(); close() }
-        Mini("Hide") { close(); actions.toggleCollapse() }
-        Mini("Reset spot") { actions.resetPosition(); close() }
-        Mini("Settings") { close(); actions.openSettings() }
-        Spacer(Modifier.weight(1f))
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            Mini(if (paused) "Resume" else "Pause") { actions.togglePause(); close() }
+            Mini("Hide") { close(); actions.toggleCollapse() }
+            Mini("Clear memory") { close(); actions.clearMemory() }
+            Mini("Reset spot") { actions.resetPosition(); close() }
+            Mini("Settings") { close(); actions.openSettings() }
+        }
         Mini("✕", color = MaterialTheme.colorScheme.onSurfaceVariant, onClick = close)
     }
 }

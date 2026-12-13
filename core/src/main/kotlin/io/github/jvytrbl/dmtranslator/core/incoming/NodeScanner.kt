@@ -10,12 +10,14 @@ interface ScanNode {
     val contentDescription: CharSequence?
     val isEditable: Boolean
     val viewId: String?
+    /** On screen right now. Lists keep a few items loaded just off screen; those report false. */
+    val isVisible: Boolean get() = true
     val childCount: Int
     fun child(index: Int): ScanNode?
 }
 
-class ScannedString(val text: String, val viewId: String?, val fromDescription: Boolean = false) {
-    override fun toString(): String = "ScannedString(len=${text.length}, viewId=$viewId, fromDescription=$fromDescription)"
+class ScannedString(val text: String, val viewId: String?, val fromDescription: Boolean = false, val visible: Boolean = true) {
+    override fun toString(): String = "ScannedString(len=${text.length}, viewId=$viewId, fromDescription=$fromDescription, visible=$visible)"
 }
 
 class ScanResult(
@@ -29,8 +31,11 @@ class ScanResult(
     /**
      * Screen text for translation. An accessibility label that merely wraps text already visible on
      * screen (e.g. "Name: message") is dropped so the same message isn't listed twice.
+     * [visibleOnly]: leave out items loaded just off screen. If nothing reports being on screen (an app
+     * that doesn't fill in visibility), everything is kept rather than showing nothing.
      */
-    fun messageTexts(): List<String> {
+    fun messageTexts(visibleOnly: Boolean = false): List<String> {
+        val strings = if (visibleOnly && this.strings.any { it.visible }) this.strings.filter { it.visible } else this.strings
         val visible = strings.asSequence()
             .filter { !it.fromDescription }
             .map { it.text.trim() }
@@ -65,8 +70,9 @@ class NodeScanner(private val config: ValidationConfig) {
             }
             val text = node.text?.toString()?.takeIf { it.isNotBlank() }
             val desc = node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
-            text?.let { out += ScannedString(it, node.viewId) }
-            if (desc != null && desc != text) out += ScannedString(desc, node.viewId, fromDescription = true)
+            val shown = node.isVisible
+            text?.let { out += ScannedString(it, node.viewId, visible = shown) }
+            if (desc != null && desc != text) out += ScannedString(desc, node.viewId, fromDescription = true, visible = shown)
 
             if (node.childCount > 0) {
                 if (depth + 1 > config.scanMaxDepth) {

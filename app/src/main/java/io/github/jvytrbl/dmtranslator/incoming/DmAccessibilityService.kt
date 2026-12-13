@@ -83,6 +83,10 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     @Volatile
     private var browseLines: List<String> = emptyList()
 
+    /** The message box of the chat on the card; a different box means another chat was opened. */
+    @Volatile
+    private var chatBox: AccessibilityNodeInfo? = null
+
     @Volatile
     private var snapshotKeys: Set<String> = emptySet()
 
@@ -163,23 +167,33 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     private fun scan() {
         val root = instagramRoot() ?: return
-        val mode = screenMode(findMessageBox(root))
+        val box = findMessageBox(root)
+        val mode = screenMode(box)
         if (mode != model.mode.value) enterMode(mode)
         if (mode == ScreenMode.DM) {
+            // Another chat: start the card empty instead of showing the previous chat's messages.
+            if (box != chatBox) {
+                chatBox = box
+                feed.clearScreen()
+            }
             // The card sits at the top of the message list (just under the chat header), where it
             // covers older messages rather than the newest ones.
             anchorTop = messageListTop(root)
             main.launch { applyOverlay() }
             if (model.paused.value) return
-            val texts = scanner.scan(NodeAdapter(root)).messageTexts()
-            feed.onScreen(pipeline.prepareIncoming(texts, settings.arabiziEnabled), pipeline.prepareContext(texts))
+            // Only messages actually on screen go on the card; lines just off screen still count as background.
+            val result = scanner.scan(NodeAdapter(root))
+            feed.onScreen(
+                pipeline.prepareIncoming(result.messageTexts(visibleOnly = true), settings.arabiziEnabled),
+                pipeline.prepareContext(result.messageTexts()),
+            )
         } else {
             anchorTop = null
             // Counting is local (no network). Arabizi is left out here: in captions it would mistake
             // too much ordinary English for Arabic.
-            val texts = if (model.paused.value) emptyList() else rules.browseTexts(scanner.scan(NodeAdapter(root)).messageTexts())
-            browseLines = pipeline.prepareContext(texts)
-            browseNow = pipeline.prepareIncoming(texts, arabiziEnabled = false)
+            val result = if (model.paused.value) null else scanner.scan(NodeAdapter(root))
+            browseLines = pipeline.prepareContext(result?.let { rules.browseTexts(it.messageTexts()) }.orEmpty())
+            browseNow = pipeline.prepareIncoming(result?.let { rules.browseTexts(it.messageTexts(visibleOnly = true)) }.orEmpty(), arabiziEnabled = false)
             publishBrowse()
             main.launch { applyOverlay() }
         }
@@ -204,6 +218,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         snapshotKeys = emptySet()
         browseFeed.clearScreen()
         if (mode == ScreenMode.BROWSE) {
+            chatBox = null
             feed.clearScreen()
             main.launch { closeReply() }
         } else {
@@ -486,6 +501,17 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    /** ⋯ → Clear memory: forget every stored translation (both feeds). What's on screen is redone fresh. */
+    override fun clearMemory() {
+        feed.clearMemory()
+        browseFeed.clearMemory()
+        snapshotKeys = emptySet()
+        model.browseOpen.value = false
+        publishBrowse()
+        applyOverlay()
+        scheduler.onEvent()
+    }
+
     override fun requestDetails(key: String) =
         if (model.mode.value == ScreenMode.DM) feed.requestDetails(key) else browseFeed.requestDetails(key)
 
@@ -509,6 +535,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         override val text: CharSequence? get() = node.text
         override val contentDescription: CharSequence? get() = node.contentDescription
         override val isEditable: Boolean get() = node.isEditable
+        override val isVisible: Boolean get() = node.isVisibleToUser
         override val viewId: String? get() = node.viewIdResourceName
         override val childCount: Int get() = node.childCount
         override fun child(index: Int): ScanNode? = node.getChild(index)?.let(::NodeAdapter)

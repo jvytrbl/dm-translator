@@ -76,6 +76,9 @@ class IncomingFeed(
     private val inFlight = HashSet<String>()
     private var screen: List<IncomingCandidate> = emptyList()
     private var lines: List<String> = emptyList()
+    /** When each stored translation was last on screen; drives [FeedConfig.unusedExpiryMs]. */
+    private val lastSeen = HashMap<String, Long>()
+    private var lastPrune = 0L
     private var running = false
 
     private val _entries = MutableStateFlow<List<FeedEntry>>(emptyList())
@@ -88,6 +91,9 @@ class IncomingFeed(
     fun onScreen(candidates: List<IncomingCandidate>, lines: List<String> = emptyList()) = synchronized(lock) {
         screen = candidates.takeLast(config.maxEntries)
         this.lines = lines
+        val t = now()
+        screen.forEach { lastSeen[it.key] = t }
+        pruneUnused(t)
         publish()
         kick()
     }
@@ -98,6 +104,29 @@ class IncomingFeed(
             running = true
             scope.launch { work() }
         }
+    }
+
+    /** Lock held. At most once a minute, drops translations that haven't been on screen for a while. */
+    private fun pruneUnused(t: Long) {
+        if (t - lastPrune < PRUNE_EVERY_MS) return
+        lastPrune = t
+        val it = lastSeen.entries.iterator()
+        while (it.hasNext()) {
+            val (key, seen) = it.next()
+            if (t - seen >= config.unusedExpiryMs && key !in inFlight) {
+                cache.remove(key)
+                it.remove()
+            }
+        }
+    }
+
+    /** "Clear memory": forgets every stored translation and empties the card. The next scan starts fresh. */
+    fun clearMemory() = synchronized(lock) {
+        cache.clear()
+        lastSeen.clear()
+        screen = emptyList()
+        lines = emptyList()
+        publish()
     }
 
     fun clearScreen() = synchronized(lock) {
@@ -270,5 +299,9 @@ class IncomingFeed(
             }
             FeedEntry(c.key, c.text, c.truncated, c.source, state)
         }
+    }
+
+    private companion object {
+        const val PRUNE_EVERY_MS = 60_000L
     }
 }
