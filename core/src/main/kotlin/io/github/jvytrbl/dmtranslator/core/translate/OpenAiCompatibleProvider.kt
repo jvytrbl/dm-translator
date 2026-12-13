@@ -35,7 +35,8 @@ class OpenAiSpec(
 
         /**
          * OpenRouter: POST /api/v1/chat/completions, GET /api/v1/models. Only free models (prompt and
-         * completion price "0") that accept a response format are offered, and requests may only be
+         * completion price "0") that answer in text only (architecture.output_modalities, which keeps out
+         * e.g. music models) and accept a response format are offered, and requests may only be
          * routed to hosts that honour every parameter sent (provider.require_parameters).
          */
         val OPENROUTER = OpenAiSpec(
@@ -50,7 +51,10 @@ class OpenAiSpec(
             fun zero(name: String) = (pricing[name] as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()?.signum() == 0
             val params = (model["supported_parameters"] as? JsonArray).orEmpty()
                 .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-            return zero("prompt") && zero("completion") && ("response_format" in params || "structured_outputs" in params)
+            val outputs = ((model["architecture"] as? JsonObject)?.get("output_modalities") as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            return zero("prompt") && zero("completion") && outputs == listOf("text") &&
+                ("response_format" in params || "structured_outputs" in params)
         }
     }
 }

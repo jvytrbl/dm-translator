@@ -90,16 +90,18 @@ class OpenAiCompatibleProviderTest {
         assertEquals(2_000L, f.retryAfterMs)
     }
 
-    @Test fun `OpenRouter offers only free models that accept a response format`() = runTest {
+    @Test fun `OpenRouter offers only free text-only models that accept a response format`() = runTest {
         val p = OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http.client(), "k", "x")
         http.enqueue(
             200,
             """{"data":[
-              {"id":"a/free-structured:free","pricing":{"prompt":"0","completion":"0"},"supported_parameters":["response_format","temperature"]},
-              {"id":"b/free-structured2:free","pricing":{"prompt":"0.0","completion":"0"},"supported_parameters":["structured_outputs"]},
-              {"id":"c/paid","pricing":{"prompt":"0.000001","completion":"0.000002"},"supported_parameters":["response_format"]},
-              {"id":"d/free-no-format:free","pricing":{"prompt":"0","completion":"0"},"supported_parameters":["temperature"]},
-              {"id":"e/no-pricing","supported_parameters":["response_format"]}
+              {"id":"a/free-structured:free","pricing":{"prompt":"0","completion":"0"},"architecture":{"output_modalities":["text"]},"supported_parameters":["response_format","temperature"]},
+              {"id":"b/free-structured2:free","pricing":{"prompt":"0.0","completion":"0"},"architecture":{"output_modalities":["text"]},"supported_parameters":["structured_outputs"]},
+              {"id":"c/paid","pricing":{"prompt":"0.000001","completion":"0.000002"},"architecture":{"output_modalities":["text"]},"supported_parameters":["response_format"]},
+              {"id":"d/free-no-format:free","pricing":{"prompt":"0","completion":"0"},"architecture":{"output_modalities":["text"]},"supported_parameters":["temperature"]},
+              {"id":"e/no-pricing","architecture":{"output_modalities":["text"]},"supported_parameters":["response_format"]},
+              {"id":"f/music-preview","pricing":{"prompt":"0","completion":"0"},"architecture":{"output_modalities":["audio","text"]},"supported_parameters":["response_format"]},
+              {"id":"g/no-architecture","pricing":{"prompt":"0","completion":"0"},"supported_parameters":["response_format"]}
             ]}""",
         )
         assertEquals(listOf("a/free-structured:free", "b/free-structured2:free"), (p.listModels() as ModelListResult.Ok).ids)
