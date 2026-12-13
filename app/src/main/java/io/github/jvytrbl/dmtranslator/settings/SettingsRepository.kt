@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.jvytrbl.dmtranslator.core.translate.GeminiProvider
+import io.github.jvytrbl.dmtranslator.core.translate.GroqEffort
 import io.github.jvytrbl.dmtranslator.core.translate.GroqProvider
 import io.github.jvytrbl.dmtranslator.core.translate.ModelIds
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
@@ -26,6 +27,7 @@ data class AppSettings(
     val geminiModel: String = GeminiProvider.DEFAULT_MODEL,
     val groqModel: String = GroqProvider.DEFAULT_MODEL,
     val thinkingLevel: ThinkingLevel = ThinkingLevel.MINIMAL,
+    val groqEffort: GroqEffort = GroqEffort.LOW,
     val arabiziEnabled: Boolean = false,
     val backTranslationEnabled: Boolean = true,
     val compareEnabled: Boolean = false,
@@ -53,6 +55,7 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
             geminiModel = p[GEMINI_MODEL]?.takeIf { ModelIds.isValid(ProviderId.GEMINI, it) } ?: GeminiProvider.DEFAULT_MODEL,
             groqModel = p[GROQ_MODEL]?.takeIf { ModelIds.isValid(ProviderId.GROQ, it) } ?: GroqProvider.DEFAULT_MODEL,
             thinkingLevel = p[THINKING]?.let { runCatching { ThinkingLevel.valueOf(it) }.getOrNull() } ?: ThinkingLevel.MINIMAL,
+            groqEffort = p[GROQ_EFFORT]?.let { runCatching { GroqEffort.valueOf(it) }.getOrNull() } ?: GroqEffort.LOW,
             arabiziEnabled = p[ARABIZI] ?: false,
             backTranslationEnabled = p[BACK_TRANSLATION] ?: true,
             compareEnabled = p[COMPARE] ?: false,
@@ -101,6 +104,8 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
 
     suspend fun setThinkingLevel(level: ThinkingLevel) = store.edit { it[THINKING] = level.name }
 
+    suspend fun setGroqEffort(effort: GroqEffort) = store.edit { it[GROQ_EFFORT] = effort.name }
+
     suspend fun setArabizi(enabled: Boolean) = store.edit { it[ARABIZI] = enabled }
 
     suspend fun setBackTranslation(enabled: Boolean) = store.edit { it[BACK_TRANSLATION] = enabled }
@@ -131,6 +136,7 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
         val GROQ_MODEL = stringPreferencesKey("groq_model")
         val THINKING = stringPreferencesKey("thinking_level")
+        val GROQ_EFFORT = stringPreferencesKey("groq_reasoning_effort")
         val ARABIZI = booleanPreferencesKey("arabizi_enabled")
         val BACK_TRANSLATION = booleanPreferencesKey("back_translation_enabled")
         val COMPARE = booleanPreferencesKey("compare_enabled")

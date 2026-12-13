@@ -23,6 +23,7 @@ class GeminiProvider(
     private val apiKey: String,
     private val model: String,
     private val thinkingLevel: ThinkingLevel,
+    private val usage: UsageSink = UsageSink.None,
     private val baseUrl: HttpUrl = DEFAULT_BASE.toHttpUrl(),
 ) : TranslationProvider {
 
@@ -51,8 +52,12 @@ class GeminiProvider(
         return when (val out = http.send(httpRequest)) {
             is HttpOutcome.Failed -> ProviderResult.Failure(out.error)
             is HttpOutcome.Response ->
-                if (out.code !in 200..299) ProviderResult.Failure(errorForStatus(out.code), out.code, out.retryAfterMs)
-                else parse(out.body)
+                if (out.code !in 200..299) {
+                    usage.record(id, null)
+                    ProviderResult.Failure(errorForStatus(out.code), out.code, out.retryAfterMs)
+                } else {
+                    parse(out.body)
+                }
         }
     }
 
@@ -61,7 +66,9 @@ class GeminiProvider(
             Schemas.envelopeJson.parseToJsonElement(body) as? JsonObject
         } catch (_: SerializationException) {
             null
-        } ?: return ProviderResult.Failure(ProviderError.MALFORMED_ENVELOPE)
+        }
+        usage.record(id, root?.let(::tokenUsage))
+        if (root == null) return ProviderResult.Failure(ProviderError.MALFORMED_ENVELOPE)
 
         val candidates = root["candidates"] as? JsonArray
         if (candidates.isNullOrEmpty()) {
@@ -79,6 +86,13 @@ class GeminiProvider(
             return ProviderResult.Failure(if (finish in BLOCK_FINISH_REASONS) ProviderError.BLOCKED else ProviderError.EMPTY_RESPONSE)
         }
         return ProviderResult.Success(text)
+    }
+
+    /** `usageMetadata`: thoughtsTokenCount is reported separately from candidatesTokenCount. */
+    private fun tokenUsage(root: JsonObject): TokenUsage? {
+        val u = root["usageMetadata"] as? JsonObject ?: return null
+        val input = u.long("promptTokenCount") ?: return null
+        return TokenUsage(input = input, output = u.long("candidatesTokenCount") ?: 0L, thinking = u.long("thoughtsTokenCount") ?: 0L)
     }
 
     override suspend fun listModels(): ModelListResult {

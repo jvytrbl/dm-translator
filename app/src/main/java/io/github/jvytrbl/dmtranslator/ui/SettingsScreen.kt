@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jvytrbl.dmtranslator.core.translate.ConnectionReport
 import io.github.jvytrbl.dmtranslator.core.translate.FailureReason
+import io.github.jvytrbl.dmtranslator.core.translate.GroqEffort
 import io.github.jvytrbl.dmtranslator.core.translate.ModelCheck
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderError
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
@@ -60,6 +61,7 @@ import io.github.jvytrbl.dmtranslator.settings.AppSettings
 fun SettingsScreen(vm: SettingsViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val test by vm.test.collectAsStateWithLifecycle()
+    val usage by vm.usage.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
@@ -83,6 +85,7 @@ fun SettingsScreen(vm: SettingsViewModel) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            UsageCard(usage, onReset = vm::clearUsage)
             SetupSection(s)
             KeyCard(ProviderId.GEMINI, s.hasGeminiKey, required = true, vm)
             KeyCard(ProviderId.GROQ, s.hasGroqKey, required = false, vm)
@@ -193,6 +196,23 @@ private fun BehaviourCard(s: AppSettings, vm: SettingsViewModel) {
         }
         Text(
             "Minimal is fastest and uses the least quota. Off sends no thinking setting (needed for models that reject it).",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text("Groq thinking level", style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val efforts = GroqEffort.entries
+            efforts.forEachIndexed { i, effort ->
+                SegmentedButton(
+                    selected = s.groqEffort == effort,
+                    onClick = { vm.setGroqEffort(effort) },
+                    shape = SegmentedButtonDefaults.itemShape(i, efforts.size),
+                ) { Text(effort.name.lowercase().replaceFirstChar { it.uppercase() }, maxLines = 1) }
+            }
+        }
+        Text(
+            "How long Groq's gpt-oss model thinks before answering. Low is fastest and uses the fewest tokens; " +
+                "raise it if tricky slang comes out wrong. Other Groq models ignore this.",
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(4.dp))

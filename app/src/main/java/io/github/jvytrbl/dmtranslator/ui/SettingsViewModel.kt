@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.jvytrbl.dmtranslator.AppContainer
 import io.github.jvytrbl.dmtranslator.core.translate.ConnectionReport
+import io.github.jvytrbl.dmtranslator.core.translate.GroqEffort
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.core.translate.ThinkingLevel
+import io.github.jvytrbl.dmtranslator.core.usage.DayUsage
 import io.github.jvytrbl.dmtranslator.settings.AppSettings
 import io.github.jvytrbl.dmtranslator.settings.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     val settings: StateFlow<AppSettings?> =
         container.settings.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val usage: StateFlow<List<DayUsage>> =
+        container.usage.days.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _test = MutableStateFlow<TestState>(TestState.Idle)
     val test: StateFlow<TestState> = _test.asStateFlow()
@@ -56,6 +61,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setThinking(level: ThinkingLevel) = viewModelScope.launch { container.settings.setThinkingLevel(level) }
+
+    fun setGroqEffort(effort: GroqEffort) = viewModelScope.launch { container.settings.setGroqEffort(effort) }
+
+    fun clearUsage() = viewModelScope.launch { container.usage.clear() }
 
     fun setArabizi(enabled: Boolean) = viewModelScope.launch { container.settings.setArabizi(enabled) }
 

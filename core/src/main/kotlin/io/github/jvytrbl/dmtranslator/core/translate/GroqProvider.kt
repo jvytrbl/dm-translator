@@ -21,6 +21,8 @@ class GroqProvider(
     private val http: OkHttpClient,
     private val apiKey: String,
     private val model: String,
+    private val effort: GroqEffort = GroqEffort.LOW,
+    private val usage: UsageSink = UsageSink.None,
     private val baseUrl: HttpUrl = DEFAULT_BASE.toHttpUrl(),
 ) : TranslationProvider {
 
@@ -31,6 +33,8 @@ class GroqProvider(
         val incoming = request.kind == ResponseKind.INCOMING
         val body = buildJsonObject {
             put("model", model)
+            // Only the gpt-oss models accept low/medium/high; other models reject unsupported values.
+            if (model.startsWith(GPT_OSS_PREFIX)) put("reasoning_effort", effort.name.lowercase())
             putJsonArray("messages") {
                 addJsonObject { put("role", "system"); put("content", request.systemPrompt) }
                 addJsonObject { put("role", "user"); put("content", request.userContent) }
@@ -51,8 +55,12 @@ class GroqProvider(
         return when (val out = http.send(httpRequest)) {
             is HttpOutcome.Failed -> ProviderResult.Failure(out.error)
             is HttpOutcome.Response ->
-                if (out.code !in 200..299) ProviderResult.Failure(errorForStatus(out.code), out.code, out.retryAfterMs)
-                else parse(out.body)
+                if (out.code !in 200..299) {
+                    usage.record(id, null)
+                    ProviderResult.Failure(errorForStatus(out.code), out.code, out.retryAfterMs)
+                } else {
+                    parse(out.body)
+                }
         }
     }
 
@@ -61,12 +69,23 @@ class GroqProvider(
             Schemas.envelopeJson.parseToJsonElement(body) as? JsonObject
         } catch (_: SerializationException) {
             null
-        } ?: return ProviderResult.Failure(ProviderError.MALFORMED_ENVELOPE)
+        }
+        usage.record(id, root?.let(::tokenUsage))
+        if (root == null) return ProviderResult.Failure(ProviderError.MALFORMED_ENVELOPE)
         val choices = root["choices"] as? JsonArray
         val message = ((choices?.firstOrNull() as? JsonObject)?.get("message") as? JsonObject)
         val content = (message?.get("content") as? JsonPrimitive)?.contentOrNull
         if (content.isNullOrBlank()) return ProviderResult.Failure(ProviderError.EMPTY_RESPONSE)
         return ProviderResult.Success(content)
+    }
+
+    /** `usage`: completion_tokens includes reasoning_tokens, so the visible answer is the difference. */
+    private fun tokenUsage(root: JsonObject): TokenUsage? {
+        val u = root["usage"] as? JsonObject ?: return null
+        val input = u.long("prompt_tokens") ?: return null
+        val completion = u.long("completion_tokens") ?: return null
+        val reasoning = ((u["completion_tokens_details"] as? JsonObject)?.long("reasoning_tokens") ?: 0L).coerceAtMost(completion)
+        return TokenUsage(input = input, output = completion - reasoning, thinking = reasoning)
     }
 
     override suspend fun listModels(): ModelListResult {
@@ -88,5 +107,6 @@ class GroqProvider(
     companion object {
         const val DEFAULT_BASE = "https://api.groq.com/"
         const val DEFAULT_MODEL = "openai/gpt-oss-20b"
+        private const val GPT_OSS_PREFIX = "openai/gpt-oss-"
     }
 }

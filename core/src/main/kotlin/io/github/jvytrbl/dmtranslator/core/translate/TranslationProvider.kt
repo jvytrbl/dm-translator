@@ -1,10 +1,33 @@
 package io.github.jvytrbl.dmtranslator.core.translate
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
 enum class ProviderId { GEMINI, GROQ }
 
 enum class ResponseKind { INCOMING, OUTGOING }
 
 enum class ThinkingLevel { OFF, MINIMAL, LOW, MEDIUM, HIGH }
+
+/** Groq `reasoning_effort` for the openai/gpt-oss models (Groq's default is medium). */
+enum class GroqEffort { LOW, MEDIUM, HIGH }
+
+/** Token counts a provider reported for one request: prompt sent, visible answer, hidden thinking. */
+data class TokenUsage(val input: Long, val output: Long, val thinking: Long) {
+    val total: Long get() = input + output + thinking
+}
+
+/** Receives one call per request that reached the provider; [usage] is null when none was reported. */
+fun interface UsageSink {
+    fun record(provider: ProviderId, usage: TokenUsage?)
+
+    companion object {
+        val None = UsageSink { _, _ -> }
+    }
+}
+
+internal fun JsonObject.long(name: String): Long? = (this[name] as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 }
 
 enum class ProviderError {
     RATE_LIMITED, SERVER, AUTH, BAD_REQUEST, NOT_FOUND, NETWORK, TIMEOUT,

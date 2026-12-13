@@ -59,7 +59,11 @@ The app's Setup section shows a ✓ for each step.
 | ⋯ | Pause, Hide (shrink to a 文 bubble; tap it to bring the card back), Reset spot, Settings |
 | Grey line at the top | Drag the card anywhere; it remembers the spot. The 文 bubble can be dragged too |
 
-Settings: primary provider, model IDs, Gemini thinking level, Arabizi detection, "Check my
+The main page starts with a **Usage** card: today's requests and tokens per provider (sent,
+answers, thinking) and the last 7 days. These are counts only, taken from what each provider
+reports; no message text is stored.
+
+Settings: primary provider, model IDs, Gemini thinking level, Groq thinking level (low by default), Arabizi detection, "Check my
 replies" (back-translation), second opinion on unclear messages, quick mode.
 
 The **→ Gulf Arabic / → 中文** entries also appear in the text-selection menu of apps that allow it

@@ -1,0 +1,110 @@
+package io.github.jvytrbl.dmtranslator.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
+import io.github.jvytrbl.dmtranslator.core.usage.DayUsage
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Requests and tokens per provider: today in detail, then the last 7 days. Counts only. */
+@Composable
+internal fun UsageCard(days: List<DayUsage>, onReset: () -> Unit) {
+    val today = LocalDate.now().toString()
+    Section("Usage today") {
+        val todays = days.filter { it.day == today }
+        if (todays.isEmpty()) {
+            Text("No requests yet today.", style = MaterialTheme.typography.bodyMedium)
+        } else {
+            todays.forEach { TodayRow(it) }
+        }
+        if (days.any { it.day != today }) {
+            Spacer(Modifier.height(4.dp))
+            HorizontalDivider()
+            Text("Last 7 days", style = MaterialTheme.typography.labelLarge)
+            WeekTable(days)
+        }
+        Text(
+            "Counted from what each provider reports for every request (sent + answer + thinking). " +
+                "Your free limits are shown in Google AI Studio and the Groq console.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (days.isNotEmpty()) TextButton(onClick = onReset) { Text("Reset counts") }
+    }
+}
+
+@Composable
+private fun TodayRow(d: DayUsage) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(d.provider.label(), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text("${compact(d.total)} tokens", style = MaterialTheme.typography.titleSmall)
+        }
+        val perRequest = if (d.requests > 0) " · about ${compact(d.total / d.requests)} each" else ""
+        Text(
+            "${d.requests} ${if (d.requests == 1L) "request" else "requests"}$perRequest",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            "sent ${compact(d.input)} · answers ${compact(d.output)} · thinking ${compact(d.thinking)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun WeekTable(days: List<DayUsage>) {
+    val providers = ProviderId.entries
+    Row {
+        Text("Day", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+        providers.forEach {
+            Text(it.label(), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End, modifier = Modifier.width(96.dp))
+        }
+    }
+    days.map { it.day }.distinct().sortedDescending().forEach { day ->
+        Row {
+            Text(dayLabel(day), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            providers.forEach { p ->
+                val d = days.firstOrNull { it.day == day && it.provider == p }
+                Text(
+                    d?.let { "${compact(it.total)} (${it.requests})" } ?: "–",
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(96.dp),
+                )
+            }
+        }
+    }
+    Text("tokens (requests)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private val DAY_FORMAT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+
+private fun dayLabel(day: String): String =
+    runCatching { LocalDate.parse(day) }.getOrNull()?.let {
+        if (it == LocalDate.now()) "Today" else it.format(DAY_FORMAT)
+    } ?: day
+
+/** 950 → "950", 1234 → "1.2k", 31200 → "31.2k", 1200000 → "1.2M". */
+internal fun compact(n: Long): String = when {
+    n < 1_000 -> n.toString()
+    n < 1_000_000 -> String.format(Locale.US, "%.1fk", n / 1_000.0).replace(".0k", "k")
+    else -> String.format(Locale.US, "%.1fM", n / 1_000_000.0).replace(".0M", "M")
+}

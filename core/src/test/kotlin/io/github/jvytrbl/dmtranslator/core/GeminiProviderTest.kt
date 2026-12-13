@@ -5,7 +5,9 @@ import io.github.jvytrbl.dmtranslator.core.translate.LlmRequest
 import io.github.jvytrbl.dmtranslator.core.translate.ModelListResult
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderError
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderResult
+import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.core.translate.ResponseKind
+import io.github.jvytrbl.dmtranslator.core.translate.TokenUsage
 import io.github.jvytrbl.dmtranslator.core.translate.ThinkingLevel
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.serializer
@@ -131,5 +133,26 @@ class GeminiProviderTest {
         assertEquals("/v1beta/models", http.captured[0].request.url.encodedPath)
         assertEquals("p2", http.captured[1].request.url.queryParameter("pageToken"))
         assertEquals("test-key", http.captured[0].request.header("x-goog-api-key"))
+    }
+
+    @Test fun `usageMetadata is reported with thoughts kept separate`() = runTest {
+        val calls = mutableListOf<Pair<ProviderId, TokenUsage?>>()
+        http.enqueue(200, ok("{}").removeSuffix("}") + ""","usageMetadata":{"promptTokenCount":820,"candidatesTokenCount":95,"thoughtsTokenCount":30,"totalTokenCount":945}}""")
+        GeminiProvider(http.client(), "k", "gemini-test", ThinkingLevel.MINIMAL, usage = { p, u -> calls += p to u }).complete(req)
+        assertEquals(listOf(ProviderId.GEMINI to TokenUsage(input = 820, output = 95, thinking = 30)), calls)
+    }
+
+    @Test fun `thoughtsTokenCount is optional`() = runTest {
+        val calls = mutableListOf<TokenUsage?>()
+        http.enqueue(200, ok("{}").removeSuffix("}") + ""","usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"totalTokenCount":15}}""")
+        GeminiProvider(http.client(), "k", "gemini-test", ThinkingLevel.OFF, usage = { _, u -> calls += u }).complete(req)
+        assertEquals(listOf<TokenUsage?>(TokenUsage(10, 5, 0)), calls)
+    }
+
+    @Test fun `negative or non-numeric counts are not trusted`() = runTest {
+        val calls = mutableListOf<TokenUsage?>()
+        http.enqueue(200, ok("{}").removeSuffix("}") + ""","usageMetadata":{"promptTokenCount":-5,"candidatesTokenCount":"x"}}""")
+        GeminiProvider(http.client(), "k", "gemini-test", ThinkingLevel.OFF, usage = { _, u -> calls += u }).complete(req)
+        assertEquals(listOf<TokenUsage?>(null), calls)
     }
 }

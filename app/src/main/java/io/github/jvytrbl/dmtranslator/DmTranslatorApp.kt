@@ -12,10 +12,16 @@ import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.core.translate.RequestGate
 import io.github.jvytrbl.dmtranslator.core.translate.TranslationProvider
 import io.github.jvytrbl.dmtranslator.core.translate.TranslationService
+import io.github.jvytrbl.dmtranslator.core.translate.UsageSink
 import io.github.jvytrbl.dmtranslator.log.AndroidDiagnosticsLog
 import io.github.jvytrbl.dmtranslator.security.KeystoreCipher
 import io.github.jvytrbl.dmtranslator.settings.AppSettings
 import io.github.jvytrbl.dmtranslator.settings.SettingsRepository
+import io.github.jvytrbl.dmtranslator.settings.UsageRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class DmTranslatorApp : Application() {
     lateinit var container: AppContainer
@@ -35,6 +41,9 @@ class AppContainer(app: Application) {
     private val http = HttpClientFactory.create(requestConfig)
     private val gate = RequestGate(requestConfig.minIntervalMs)
     val log = AndroidDiagnosticsLog
+    val usage = UsageRepository(app)
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val usageSink = UsageSink { id, tokens -> io.launch { usage.record(id, tokens) } }
 
     val connectionTester = ConnectionTester(validationConfig, requestConfig, gate, log)
 
@@ -42,8 +51,8 @@ class AppContainer(app: Application) {
         val s = current ?: settings.current()
         val key = settings.apiKey(id) ?: return null
         return when (id) {
-            ProviderId.GEMINI -> GeminiProvider(http, key, s.geminiModel, s.thinkingLevel)
-            ProviderId.GROQ -> GroqProvider(http, key, s.groqModel)
+            ProviderId.GEMINI -> GeminiProvider(http, key, s.geminiModel, s.thinkingLevel, usageSink)
+            ProviderId.GROQ -> GroqProvider(http, key, s.groqModel, s.groqEffort, usageSink)
         }
     }
 
