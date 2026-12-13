@@ -3,10 +3,10 @@
 A personal Android app (sideloaded, not on the Play Store) that helps with Instagram DMs in
 Gulf/Saudi Arabic and Simplified Chinese:
 
-- **Friends' messages → English.** A slim bar at the top of an Instagram chat shows each Arabic or
-  Chinese message in English, with tone, an amber `?` when the meaning is unclear, and slang notes
-  on tap.
-- **Your reply → Gulf Arabic / 中文.** Type in English, tap **Translate** on the bar, check
+- **Friends' messages → English.** A small card in an Instagram chat shows each Arabic or Chinese
+  message (grey bubble) with its English (blue bubble), tone, an amber "unclear" tag when the
+  meaning is unsure, and slang notes on tap.
+- **Your reply → Gulf Arabic / 中文.** Type in English, tap **Translate** on the card, check
   "This says: …", tap **Use it**. Your draft is replaced; **you** press Send.
 
 Translations come from Google Gemini (default) or Groq, using your own API keys.
@@ -50,13 +50,14 @@ The app's Setup section shows a ✓ for each step.
 
 ## Using it
 
-| On the bar | What it does |
+| On the card | What it does |
 |---|---|
-| ‹ › | Step through the last 10 messages; a new message jumps back to the newest |
-| ⌃ more | Slang notes for this message (fetched on tap in quick mode) |
-| `? or "…"` | The meaning is unclear; this is the other possible reading |
+| Swipe the bubbles left / right | Newer / older message (last 10); dots show where you are. A new message jumps back to the newest |
+| Tap the bubbles | Slang notes for this message (fetched on tap in quick mode) |
+| `unclear · or "…"` | The meaning is unclear; this is the other possible reading |
 | Translate | Translate the reply you typed in Instagram's message box |
-| ⏸ / — | Pause translating / shrink to a draggable 文 bubble |
+| ⋯ | Pause, Hide (shrink to a 文 bubble; tap it to bring the card back), Reset spot, Settings |
+| Grey line at the top | Drag the card anywhere; it remembers the spot. The 文 bubble can be dragged too |
 
 Settings: primary provider, model IDs, Gemini thinking level, Arabizi detection, "Check my
 replies" (back-translation), second opinion on unclear messages, quick mode.
@@ -116,7 +117,10 @@ Never paste these anywhere else (not in chats, issues or commits).
 
 ## Publishing a release
 
-Push a tag that looks like `v1.2.3`; GitHub Actions does the rest:
+Easiest (works from a phone too): on GitHub open **Actions → Release → Run workflow**, type the
+new version (e.g. `0.4.1`) and press **Run workflow**. It creates the tag `v0.4.1` itself.
+
+Or push a tag that looks like `v1.2.3` from a computer:
 
 ```powershell
 git tag v0.4.1
@@ -126,7 +130,7 @@ git push origin v0.4.1
 The **Release** workflow runs the unit tests, builds a signed APK named
 `dm-translator-<version>.apk` and publishes it as a GitHub Release. Obtainium picks it up.
 
-- `versionName` comes from the tag; `versionCode` = major × 1,000,000 + minor × 1,000 + patch, so
+- `versionName` comes from the version/tag; `versionCode` = major × 1,000,000 + minor × 1,000 + patch, so
   each new tag must be higher than the last.
 - The golden-set evaluation is never run in GitHub Actions.
 
