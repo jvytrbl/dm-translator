@@ -7,6 +7,9 @@ Gulf/Saudi Arabic, Chinese (Mandarin and Cantonese), Korean and Japanese:
   Chinese (Mandarin or Cantonese), Korean or Japanese message (grey bubble) with its English (blue
   bubble), how to pronounce it, tone, an amber "unclear" tag when the meaning is unsure, and slang
   notes on tap.
+- **Comments, captions and Notes → English.** Elsewhere in Instagram a small 文 bubble appears
+  when foreign text is on screen, with a count. Nothing is sent until you tap it; then the card
+  shows what was on screen. Read only: no Translate or Suggest outside chats.
 - **Your reply → Gulf Arabic / Mandarin / Cantonese / Korean / Japanese.** Type in English, tap **Translate** on
   the card, check "This says: …", tap **Use it**. Your draft is replaced; **you** press Send.
 - **Reply ideas.** Tap **Suggest** for 3 short replies in their language, each with its English
@@ -62,6 +65,11 @@ The app's Setup section shows a ✓ for each step.
 | Suggest | 3 reply ideas for the message on the card (one extra request) |
 | ⋯ | Pause, Hide (shrink to a 文 bubble; tap it to bring the card back), Reset spot, Settings |
 | Grey line at the top | Drag the card anywhere; it remembers the spot. The 文 bubble can be dragged too |
+
+Outside a chat (comments, captions, Notes) the 文 bubble shows how many foreign lines are on screen
+(it hides when there are none). Tap it to translate them; after you scroll, **+N new** translates
+the lines that came into view. Inbox message previews are skipped (you'll see them in the chat), and
+Arabizi detection is off there so ordinary English captions aren't counted.
 
 The main page starts with a **Usage** card: today's requests and tokens per provider (sent,
 answers, thinking), the last 7 days, and the **daily budget** (50k / 100k / 200k / 500k / off;
@@ -154,7 +162,7 @@ The **Release** workflow runs the unit tests, builds a signed APK named
 | Workflow fails at "Build signed release APK" | Wrong password or alias; `KEY_ALIAS` must match the `-alias` you used |
 | Obtainium: "no releases found" | No tag has been pushed yet, or the workflow failed (repository → **Actions**) |
 | "App not installed" / package conflict | An old build signed with another key is installed; uninstall it once |
-| The bar doesn't appear | Check the service is still on (updates can switch it off); the bar shows only on chat screens |
+| The bar doesn't appear | Check the service is still on (updates can switch it off); in chats the card is always on; elsewhere the 文 bubble shows only when Arabic, Chinese, Korean or Japanese text is on screen |
 | Messages stop being detected after an Instagram update | Instagram changed its screen layout; open an issue with a screenshot |
 | "Free-tier limit reached" / 429 | Wait a minute; add a Groq key as fallback; keep quick mode on |
 | "The API key was rejected" | Re-enter the key in settings and run **Test connection** |

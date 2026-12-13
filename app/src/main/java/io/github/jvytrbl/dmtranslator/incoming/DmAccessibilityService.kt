@@ -16,11 +16,15 @@ import io.github.jvytrbl.dmtranslator.DmTranslatorApp
 import io.github.jvytrbl.dmtranslator.MainActivity
 import io.github.jvytrbl.dmtranslator.core.config.FeedConfig
 import io.github.jvytrbl.dmtranslator.core.detect.SourceLang
+import io.github.jvytrbl.dmtranslator.core.incoming.BoxKind
 import io.github.jvytrbl.dmtranslator.core.incoming.CompareBatch
 import io.github.jvytrbl.dmtranslator.core.incoming.IncomingFeed
 import io.github.jvytrbl.dmtranslator.core.incoming.NodeScanner
 import io.github.jvytrbl.dmtranslator.core.incoming.ScanNode
 import io.github.jvytrbl.dmtranslator.core.incoming.ScanScheduler
+import io.github.jvytrbl.dmtranslator.core.incoming.ScreenMode
+import io.github.jvytrbl.dmtranslator.core.incoming.ScreenRules
+import io.github.jvytrbl.dmtranslator.core.input.IncomingCandidate
 import io.github.jvytrbl.dmtranslator.core.input.InputPipeline
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.core.translate.SuggestOutcome
@@ -43,7 +47,9 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * Reads Arabic/Chinese message text in Instagram and shows translations in an overlay panel.
+ * Reads Arabic/Chinese/Korean/Japanese text in Instagram and shows translations in an overlay panel.
+ * In a DM chat it translates automatically; elsewhere in Instagram (comments, captions, Notes) it only
+ * counts foreign lines on screen and translates them when the user taps the bubble.
  *
  * The only action it ever performs is ACTION_SET_TEXT on Instagram's message box, and only when the
  * user taps "Use it" on a validated translation of the draft they typed (see [useReply]).
@@ -62,9 +68,22 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     @Volatile
     private var settings = AppSettings()
 
-    /** Top edge of the chat's message list in screen pixels; null when no chat is open. */
+    /** Top edge of the chat's message list in screen pixels; null outside a chat. */
     @Volatile
     private var anchorTop: Int? = null
+
+    /** The last typing box seen and what its placeholder said, so a typed-in box keeps its kind. */
+    @Volatile
+    private var lastBox: Pair<AccessibilityNodeInfo, BoxKind>? = null
+
+    /** Browse screens: foreign lines on screen now (memory only), and the ones already sent to [browseFeed]. */
+    @Volatile
+    private var browseNow: List<IncomingCandidate> = emptyList()
+
+    @Volatile
+    private var snapshotKeys: Set<String> = emptySet()
+
+    private val rules by lazy { ScreenRules() }
 
     private val container by lazy { (application as DmTranslatorApp).container }
     private val scanner by lazy { NodeScanner(container.validationConfig) }
@@ -72,10 +91,15 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     private val scheduler by lazy {
         ScanScheduler(scope, minGapMs = MIN_GAP_MS, settleMs = SETTLE_MS, now = SystemClock::elapsedRealtime) { scan() }
     }
-    private val feed by lazy {
+    private val feed by lazy { newFeed() }
+
+    /** Browse screens get their own feed, fed only when the user taps. */
+    private val browseFeed by lazy { newFeed() }
+
+    private fun newFeed(): IncomingFeed {
         val cfg = FeedConfig()
         require(cfg.maxEntries <= container.validationConfig.maxBatchSize)
-        IncomingFeed(
+        return IncomingFeed(
             scope, cfg, SystemClock::elapsedRealtime,
             translate = { batch ->
                 container.translationService()?.translateIncoming(batch, quick = settings.quickMode, romanize = settings.pronunciation)
@@ -89,13 +113,23 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     override fun onServiceConnected() {
         overlay = OverlayWindow(this) {
-            val entries by feed.entries.collectAsStateWithLifecycle()
+            val dmEntries by feed.entries.collectAsStateWithLifecycle()
+            val browseEntries by browseFeed.entries.collectAsStateWithLifecycle()
             val paused by model.paused.collectAsStateWithLifecycle()
             val collapsed by model.collapsed.collectAsStateWithLifecycle()
+            val mode by model.mode.collectAsStateWithLifecycle()
+            val browseOpen by model.browseOpen.collectAsStateWithLifecycle()
+            val browse by model.browse.collectAsStateWithLifecycle()
             val reply by model.reply.collectAsStateWithLifecycle()
             val budget by container.budget.collectAsStateWithLifecycle(BudgetState.Off)
             val appSettings by container.settings.settings.collectAsStateWithLifecycle(AppSettings())
-            DmTranslatorTheme { Panel(entries, paused, collapsed, reply, appSettings.pronunciation, budget, this) }
+            DmTranslatorTheme {
+                if (mode == ScreenMode.DM) {
+                    Panel(dmEntries, paused, collapsed, reply, appSettings.pronunciation, budget, this)
+                } else {
+                    Panel(browseEntries, paused, !browseOpen, reply, appSettings.pronunciation, budget, this, browse)
+                }
+            }
         }
         scope.launch {
             var restored = false
@@ -121,19 +155,73 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     private fun scan() {
         val root = instagramRoot() ?: return
-        // A chat screen has a message box. The bar sits at the top of the message list (just under
-        // the chat header), where it covers older messages rather than the newest ones.
-        val chat = findMessageBox(root) != null
-        anchorTop = if (chat) messageListTop(root) else null
-        main.launch { applyOverlay() }
-        if (!chat) {
-            feed.clearScreen()
-            return
+        val mode = screenMode(findMessageBox(root))
+        if (mode != model.mode.value) enterMode(mode)
+        if (mode == ScreenMode.DM) {
+            // The card sits at the top of the message list (just under the chat header), where it
+            // covers older messages rather than the newest ones.
+            anchorTop = messageListTop(root)
+            main.launch { applyOverlay() }
+            if (model.paused.value) return
+            val result = scanner.scan(NodeAdapter(root))
+            feed.onScreen(pipeline.prepareIncoming(result.messageTexts(), settings.arabiziEnabled))
+        } else {
+            anchorTop = null
+            // Counting is local (no network). Arabizi is left out here: in captions it would mistake
+            // too much ordinary English for Arabic.
+            browseNow = if (model.paused.value) emptyList() else {
+                val texts = rules.browseTexts(scanner.scan(NodeAdapter(root)).messageTexts())
+                pipeline.prepareIncoming(texts, arabiziEnabled = false)
+            }
+            publishBrowse()
+            main.launch { applyOverlay() }
         }
-        if (model.paused.value) return
-        val result = scanner.scan(NodeAdapter(root))
-        feed.onScreen(pipeline.prepareIncoming(result.messageTexts(), settings.arabiziEnabled))
     }
+
+    /** DM when the screen's typing box is a chat's message box; browse otherwise. Updates [lastBox]. */
+    private fun screenMode(box: AccessibilityNodeInfo?): ScreenMode {
+        val hint = box?.hint()
+        val known = rules.boxKind(hint)
+        val previous = lastBox
+        val remembered = previous?.takeIf { it.first == box }?.second
+        if (box != null && known != BoxKind.UNKNOWN) lastBox = box to known
+        return rules.mode(hasBox = box != null, hint = hint, rememberedKind = remembered)
+    }
+
+    private fun AccessibilityNodeInfo.hint(): String? =
+        hintText?.toString() ?: if (isShowingHintText) text?.toString() else null
+
+    private fun enterMode(mode: ScreenMode) {
+        model.mode.value = mode
+        model.browseOpen.value = false
+        snapshotKeys = emptySet()
+        browseFeed.clearScreen()
+        if (mode == ScreenMode.BROWSE) {
+            feed.clearScreen()
+            main.launch { closeReply() }
+        } else {
+            browseNow = emptyList()
+            publishBrowse()
+        }
+    }
+
+    private fun publishBrowse() {
+        val now = browseNow
+        val seen = snapshotKeys
+        model.browse.value = BrowseInfo(onScreen = now.size, new = if (model.browseOpen.value) now.count { it.key !in seen } else 0)
+    }
+
+    /** Bubble tapped (or "new" tapped): translate the foreign lines on screen right now. */
+    private fun translateBrowse() {
+        val now = browseNow
+        snapshotKeys = snapshotKeys + now.map { it.key }
+        browseFeed.onScreen(now)
+        model.browseOpen.value = true
+        publishBrowse()
+        applyOverlay()
+    }
+
+    override fun translateNew() = translateBrowse()
 
     /** Top edge of the tallest scrollable node (the message list); falls back to below a typical header. */
     private fun messageListTop(root: AccessibilityNodeInfo): Int {
@@ -159,12 +247,17 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         return bestTop ?: (dm.heightPixels * 0.11f).toInt()
     }
 
-    /** Main thread. Visible only while Instagram is on screen and showing a chat. */
+    /**
+     * Main thread. In a chat: always visible. Elsewhere in Instagram: the bubble shows only while
+     * there is foreign text on screen, and the card only after the user opened it.
+     */
     private fun applyOverlay(onScreen: Boolean = instagramOnScreen()) {
         val o = overlay ?: return
-        val top = anchorTop
-        if (onScreen && top != null) {
-            o.setAnchor(top, model.collapsed.value)
+        val dm = model.mode.value == ScreenMode.DM
+        val open = model.browseOpen.value
+        val visible = onScreen && (dm || open || model.browse.value.onScreen > 0)
+        if (visible) {
+            o.setAnchor(anchorTop, if (dm) model.collapsed.value else !open)
             o.show()
         } else {
             o.hide()
@@ -197,7 +290,13 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     // --- reply ---
 
-    /** Instagram's message box: the focused editable node, or the only editable node on screen. */
+    /** The DM chat's message box, or null on any other screen: the only box "Use it" may fill. */
+    private fun findDmBox(): AccessibilityNodeInfo? {
+        val box = findMessageBox() ?: return null
+        return box.takeIf { screenMode(it) == ScreenMode.DM }
+    }
+
+    /** The screen's typing box: the focused editable node, or the only editable node on screen. */
     private fun findMessageBox(root: AccessibilityNodeInfo? = instagramRoot()): AccessibilityNodeInfo? {
         if (root == null) return null
         root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable && it.isInstagram() }?.let { return it }
@@ -215,7 +314,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     private fun AccessibilityNodeInfo.draft(): String = if (isShowingHintText) "" else text?.toString().orEmpty()
 
     override fun translateReply() {
-        val draft = findMessageBox()?.draft().orEmpty()
+        val draft = findDmBox()?.draft().orEmpty()
         if (draft.isBlank()) {
             model.reply.value = ReplyState.Message(Notice.NO_DRAFT)
             return
@@ -242,7 +341,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         val ready = active.ui as? OutgoingUiState.Ready ?: return
         replyJob?.cancel()
         val translated = ready.translation.text
-        val box = findMessageBox()
+        val box = findDmBox()
         val notice = when {
             box == null -> copyToClipboard(translated)
             box.draft() != active.draft -> Notice.DRAFT_CHANGED
@@ -289,7 +388,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     override fun useSuggestion(index: Int) {
         val s = model.reply.value as? ReplyState.Suggest ?: return
         val reply = (s.ui as? SuggestUi.Ready)?.replies?.getOrNull(index) ?: return
-        val box = findMessageBox()
+        val box = findDmBox()
         val notice = when {
             box == null -> copyToClipboard(reply.text)
             box.draft().isNotBlank() -> copyToClipboard(reply.text).let { Notice.BOX_NOT_EMPTY }
@@ -361,6 +460,16 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     }
 
     override fun toggleCollapse() {
+        if (model.mode.value == ScreenMode.BROWSE) {
+            if (model.browseOpen.value) {
+                model.browseOpen.value = false
+                publishBrowse()
+                applyOverlay()
+            } else {
+                translateBrowse()
+            }
+            return
+        }
         model.collapsed.value = !model.collapsed.value
         applyOverlay()
     }
@@ -370,7 +479,8 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    override fun requestDetails(key: String) = feed.requestDetails(key)
+    override fun requestDetails(key: String) =
+        if (model.mode.value == ScreenMode.DM) feed.requestDetails(key) else browseFeed.requestDetails(key)
 
     private fun ProviderId.label() = if (this == ProviderId.GEMINI) "Gemini" else "Groq"
 

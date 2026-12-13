@@ -96,3 +96,14 @@ data class BudgetConfig(
     /** Choices offered in Settings; 0 means no limit. */
     val choices: List<Long> = listOf(50_000, 100_000, 200_000, 500_000, 0),
 )
+
+/**
+ * How the reader tells Instagram screens apart. Instagram's views carry no ids, so it goes by the
+ * placeholder text of the screen's typing box. Matched case-insensitively at the start of the hint.
+ */
+data class ScreenConfig(
+    /** A DM chat's message box. */
+    val dmHints: List<String> = listOf("Message"),
+    /** Boxes that are not a DM chat: comments, comment replies, search. */
+    val otherHints: List<String> = listOf("Add a comment", "Join the conversation", "Reply to", "Search", "Ask Meta AI"),
+)

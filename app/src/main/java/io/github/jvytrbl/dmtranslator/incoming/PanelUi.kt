@@ -85,7 +85,10 @@ private val Amber = Color(0xFFFFCF5C)
 private val AmberBg = Color(0xFF4A3A12)
 
 
-/** Compact mini-chat card: the friend's message in a grey bubble, the English in a blue one. */
+/**
+ * Compact mini-chat card: the original text in a grey bubble, the English in a blue one.
+ * [browse] is null in a DM chat; elsewhere in Instagram the card is read-only (no reply help).
+ */
 @Composable
 fun Panel(
     entries: List<FeedEntry>,
@@ -95,9 +98,10 @@ fun Panel(
     showPronunciation: Boolean,
     budget: BudgetState,
     actions: PanelActions,
+    browse: BrowseInfo? = null,
 ) {
     if (collapsed) {
-        Bubble(paused, actions)
+        Bubble(paused, browse?.onScreen ?: 0, actions)
         return
     }
     Surface(
@@ -122,7 +126,7 @@ fun Panel(
                         is ReplyState.Suggest -> SuggestSection(r, actions)
                         ReplyState.Idle -> {
                             BudgetBanner(budget, actions)
-                            Chat(entries, paused, showPronunciation, actions)
+                            Chat(entries, paused, showPronunciation, actions, browse)
                         }
                     }
                 }
@@ -220,20 +224,31 @@ private fun DragHandle(actions: PanelActions) {
     }
 }
 
+/** [count] > 0 (browse screens): how many foreign lines are on screen, shown as a small badge. */
 @Composable
-private fun Bubble(paused: Boolean, actions: PanelActions) {
-    Surface(
-        modifier = Modifier
-            .padding(4.dp)
-            .size(48.dp)
-            .popIn()
-            .windowDrag(actions, onTap = actions::toggleCollapse),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        shadowElevation = 6.dp,
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(if (paused) "⏸" else "文", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+private fun Bubble(paused: Boolean, count: Int, actions: PanelActions) {
+    Box(Modifier.popIn().windowDrag(actions, onTap = actions::toggleCollapse)) {
+        Surface(
+            modifier = Modifier.padding(4.dp).size(48.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            shadowElevation = 6.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(if (paused) "⏸" else "文", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+        if (count > 0 && !paused) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .sizeIn(minWidth = 18.dp, minHeight = 18.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (count > 9) "9+" else "$count", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary)
+            }
         }
     }
 }
@@ -269,7 +284,7 @@ private fun ChatBubble(color: Color, shape: RoundedCornerShape, alignEnd: Boolea
 }
 
 @Composable
-private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: Boolean, actions: PanelActions) {
+private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: Boolean, actions: PanelActions, browse: BrowseInfo?) {
     // null = follow the newest message; a new message always jumps back to it.
     var browsing by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -315,14 +330,20 @@ private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: B
         ) { shown ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (shown == null) {
-                    Note(if (paused) "Paused. Not reading messages." else "Messages in Arabic, Chinese, Korean or Japanese appear here.")
+                    Note(
+                        when {
+                            paused -> "Paused. Not reading messages."
+                            browse != null -> "No Arabic, Chinese, Korean or Japanese text here."
+                            else -> "Messages in Arabic, Chinese, Korean or Japanese appear here."
+                        },
+                    )
                 } else {
                     MessageBody(shown, details, showPronunciation)
                 }
             }
         }
     }
-    if (menu) Menu(paused, actions) { menu = false } else BottomRow(entries.size, index, entry, actions) { menu = true }
+    if (menu) Menu(paused, actions) { menu = false } else BottomRow(entries.size, index, entry, actions, browse) { menu = true }
 }
 
 @Composable
@@ -400,9 +421,9 @@ private fun DoneBody(s: EntryState.Done, details: Boolean, showPronunciation: Bo
     ) { Details(s) }
 }
 
-/** meta · dots · ⋯ · Translate. */
+/** meta · dots · ⋯ · Suggest · Translate in a chat; meta · dots · ⋯ · "+N new" elsewhere. */
 @Composable
-private fun BottomRow(count: Int, index: Int, entry: FeedEntry?, actions: PanelActions, openMenu: () -> Unit) {
+private fun BottomRow(count: Int, index: Int, entry: FeedEntry?, actions: PanelActions, browse: BrowseInfo?, openMenu: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val done = entry?.state as? EntryState.Done
         val meta = listOfNotNull(done?.result?.tone, done?.elapsedMs?.let(::seconds)).joinToString(" · ")
@@ -417,6 +438,17 @@ private fun BottomRow(count: Int, index: Int, entry: FeedEntry?, actions: PanelA
         if (count > 1) Dots(count, index)
         Spacer(Modifier.weight(1f))
         Mini("⋯", onClick = openMenu)
+        if (browse != null) {
+            // Read-only here: newly scrolled-in lines are translated only when the user asks.
+            if (browse.new > 0) {
+                FilledTonalButton(
+                    onClick = actions::translateNew,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.height(30.dp),
+                ) { Text("+${browse.new} new", style = MaterialTheme.typography.labelMedium) }
+            }
+            return@Row
+        }
         Mini("Suggest") { actions.suggestReplies(entry?.key) }
         FilledTonalButton(
             onClick = actions::translateReply,

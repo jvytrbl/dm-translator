@@ -1,5 +1,6 @@
 package io.github.jvytrbl.dmtranslator.incoming
 
+import io.github.jvytrbl.dmtranslator.core.incoming.ScreenMode
 import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
 import io.github.jvytrbl.dmtranslator.core.validate.ValidatedSuggestion
 import io.github.jvytrbl.dmtranslator.outgoing.OutgoingError
@@ -32,10 +33,18 @@ sealed interface SuggestUi {
     data object NoContext : SuggestUi
 }
 
+/** Browse screens: foreign lines on screen now, and how many of them aren't translated on the card yet. Counts only. */
+data class BrowseInfo(val onScreen: Int = 0, val new: Int = 0)
+
 /** Panel UI state. Memory only. */
 class PanelModel {
     val paused = MutableStateFlow(false)
+    /** DM chats only: the user shrank the card to the bubble. */
     val collapsed = MutableStateFlow(false)
+    val mode = MutableStateFlow(ScreenMode.DM)
+    /** Browse screens only: the user tapped the bubble; resets on every screen-type change. */
+    val browseOpen = MutableStateFlow(false)
+    val browse = MutableStateFlow(BrowseInfo())
     val reply = MutableStateFlow<ReplyState>(ReplyState.Idle)
 }
 
@@ -55,4 +64,5 @@ interface PanelActions {
     fun closeReply()
     fun openSettings()
     fun requestDetails(key: String)
+    fun translateNew()
 }
