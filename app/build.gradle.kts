@@ -94,5 +94,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
+    // Frosted-glass blur for the tab bar and menus (Apache-2.0).
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
+
     testImplementation(libs.junit)
 }

@@ -67,6 +67,9 @@ data class AppSettings(
 
     /** A provider can be used once it has a key and a valid model. */
     fun ready(id: ProviderId): Boolean = hasKey(id) && ModelIds.isValid(id, modelFor(id))
+
+    /** The order translators are tried in: the primary first, then every other ready one in [ProviderId] order. */
+    fun inLine(): List<ProviderId> = listOf(primary) + ProviderId.entries.filter { it != primary && ready(it) }
 }
 
 data class PanelPos(val x: Float, val y: Float)

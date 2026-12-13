@@ -8,5 +8,10 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
     </style>
+    <!-- Main app: always dark, so no white flash before Compose draws. -->
+    <style name="Theme.DmTranslator.Main" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/dm_ink</item>
+    </style>
+    <color name="dm_ink">#0C0C0F</color>
     <color name="ic_launcher_background">#1E3A5F</color>
 </resources>

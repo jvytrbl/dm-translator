@@ -93,9 +93,7 @@ class AppContainer(app: Application) {
         }
     }
 
-    /** Every provider with a key and a model: the primary first, then the others in [ProviderId] order. */
-    private fun chainFor(s: AppSettings): List<ProviderId> =
-        listOf(s.primary) + ProviderId.entries.filter { it != s.primary && s.ready(it) }
+    private fun chainFor(s: AppSettings): List<ProviderId> = s.inLine()
 
     /** The backup for the side-by-side check: the first other provider (in [ProviderId] order) with a key and a model. */
     private fun backupFor(s: AppSettings): ProviderId? = ProviderId.entries.firstOrNull { it != s.primary && s.ready(it) }

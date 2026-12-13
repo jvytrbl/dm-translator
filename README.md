@@ -20,14 +20,14 @@ Gulf/Saudi Arabic, Chinese (Mandarin and Cantonese), Korean and Japanese:
   ideas, comments or captions in TikTok.
 
 Translations come from Google Gemini (default), Groq, Mistral or OpenRouter, using your own API
-keys. Mistral and OpenRouter start with no model: save the key, tap **Test connection**, then tap a
-suggested model (Mistral lists Saba, built for Arabic, first; OpenRouter lists only free models).
+keys. Mistral and OpenRouter start with no model: in **Translators**, open one, save the key, tap
+**Check connection**, then tap a suggested model (Mistral lists Saba, built for Arabic, first; OpenRouter lists only free models).
 If your primary fails (too many requests, rejected key, timeout, server error), every other provider
 with a key and a model is tried in turn, in that order, until one answers. A provider that answers
 "too many requests" (429) sits out for the time it asks for, or 2 minutes, and is skipped meanwhile.
-The **Rate limits** card in Settings shows each provider as green (fine), yellow (under 20% left),
-red (rate limited) or grey (no data): Groq reports requests left today and tokens left this minute,
-OpenRouter reports free requests left today (checked when Settings opens and on Test connection,
+**Home** shows a rate-limit bar for each translator: the fill is what's left, an amber tick marks 20%,
+**Almost** means under 20% left, and a striped red bar means **Resting** after "too many requests": Groq reports requests left today and tokens left this minute,
+OpenRouter reports free requests left today (checked when the app opens and on Check connection,
 sending only the key), and Gemini only says so once it's limited. The same dots are in the floating
 card's ⋯ menu. Free tiers have daily limits and may use what you send to improve their models.
 
@@ -64,8 +64,8 @@ install or update, then **turn it back on**.
 
 ## Phone setup (once)
 
-1. Open DM Translator → enter your **Gemini API key** → **Save**. Optional: a **Groq** key as a
-   fallback. Tap **Test connection**.
+1. Open DM Translator → **Translators** → tap a translator (Gemini or Groq) → paste its key →
+   **Save key** → **Check connection**. Add more translators as fallbacks the same way.
 2. **Allow restricted settings** (Android 13+): Settings → Apps → DM Translator → **⋮** (top right)
    → **Allow restricted settings**. (The ⋮ appears after you've tried to turn on the service once.)
 3. **Turn on the service:** Settings → Accessibility → DM Translator → on.
@@ -95,8 +95,10 @@ answers, thinking), the last 7 days, and the **daily budget** (50k / 100k / 200k
 "Keep going today" button. These are counts only, taken from what each provider reports; no
 message text is stored.
 
-Settings: primary provider, model IDs, Gemini thinking level, Groq thinking level (low by default), show pronunciation, Arabizi detection, "Check my
-replies" (back-translation), second opinion on unclear messages, quick mode.
+The app has four tabs (always dark): **Home** (status and rate limits), **Translators** (main translator,
+the fallback line, and per translator: key, model, thinking level), **Options** (pronunciation, Arabizi
+detection, "Double-check my reply" (back-translation), second opinion, quick mode, Setup, Privacy) and
+**Usage** (tokens today and this week, daily budget). The floating card keeps its own look.
 
 The **→ Gulf Arabic / → Mandarin** entries also appear in the text-selection menu of apps that allow it
 (e.g. Chrome). Instagram's own menu doesn't show them, which is why the bar has a Translate button.
@@ -182,8 +184,8 @@ The **Release** workflow runs the unit tests, builds a signed APK named
 | "App not installed" / package conflict | An old build signed with another key is installed; uninstall it once |
 | The bar doesn't appear | Check the service is still on (updates can switch it off); in chats the card is always on; elsewhere the 文 bubble shows only when Arabic, Chinese, Korean or Japanese text is on screen |
 | Messages stop being detected after an Instagram update | Instagram changed its screen layout; open an issue with a screenshot |
-| "Free-tier limit reached" / 429 | Check **Rate limits** in Settings; add another provider's key as fallback; keep quick mode on; turn pronunciation off |
-| "The API key was rejected" | Re-enter the key in settings and run **Test connection** |
+| "Free-tier limit reached" / 429 | Check the rate limits on **Home**; add another provider's key as fallback; keep quick mode on; turn pronunciation off |
+| "The API key was rejected" | Re-enter the key in **Translators** and tap **Check connection** |
 | Translations are slow | The time per message shows on the bar; try Groq as primary provider |
 
 ## Development
@@ -191,3 +193,7 @@ The **Release** workflow runs the unit tests, builds a signed APK named
 - Modules: `:core` (pure Kotlin: sanitizing, prompts, providers, validation, feed logic; all unit
   tests) and `:app` (Android UI, accessibility service, overlay).
 - `.\gradlew :core:test` runs the tests; `.\gradlew assembleDebug` builds a debug APK.
+
+## Credits
+
+Interface font: Instrument Sans (SIL Open Font License 1.1, see `third_party/instrument-sans/OFL.txt`). Glass blur: [Haze](https://github.com/chrisbanes/haze) (Apache-2.0).
