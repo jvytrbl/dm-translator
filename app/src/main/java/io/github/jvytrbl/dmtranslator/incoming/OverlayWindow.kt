@@ -7,6 +7,7 @@ import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.view.isGone
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -57,18 +58,39 @@ class OverlayWindow(private val service: AccessibilityService, content: @Composa
         }
     }
 
+    private var hiding = false
+
+    /** Fades in; a fade-out still running is cancelled. */
     fun show() {
         if (!added) {
             wm.addView(view, params)
             owner.resume()
             added = true
             applyLayout()
+            view.alpha = 0f
         }
-        if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
+        if (view.visibility != View.VISIBLE || hiding) {
+            hiding = false
+            view.animate().cancel()
+            if (view.visibility != View.VISIBLE) {
+                view.alpha = 0f
+                view.visibility = View.VISIBLE
+            }
+        }
+        if (view.alpha < 1f) view.animate().alpha(1f).setDuration(FADE_IN_MS).start()
     }
 
+    /** Fades out, then removes the window from view. */
     fun hide() {
-        if (added && view.visibility != View.GONE) view.visibility = View.GONE
+        if (!added || view.isGone || hiding) return
+        hiding = true
+        view.animate().cancel()
+        view.animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction {
+            if (hiding) {
+                view.visibility = View.GONE
+                hiding = false
+            }
+        }.start()
     }
 
     /** [top]: the message list's top edge in screen pixels. */
@@ -167,5 +189,7 @@ class OverlayWindow(private val service: AccessibilityService, content: @Composa
         const val INSET_DP = 6
         const val MAX_CARD_DP = 600
         const val BUBBLE_DP = 48
+        const val FADE_IN_MS = 160L
+        const val FADE_OUT_MS = 120L
     }
 }

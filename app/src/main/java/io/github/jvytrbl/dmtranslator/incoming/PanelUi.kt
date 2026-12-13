@@ -1,6 +1,19 @@
 package io.github.jvytrbl.dmtranslator.incoming
 
 import android.view.MotionEvent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -40,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalDensity
@@ -88,23 +102,63 @@ fun Panel(
         return
     }
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(4.dp),
+        modifier = Modifier.fillMaxWidth().padding(4.dp).popIn(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 6.dp,
     ) {
-        Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
+        Column(Modifier.animateContentSize(tween(Motion.SIZE_MS)).padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
             DragHandle(actions)
-            when (reply) {
-                is ReplyState.Active -> ReplySection(reply, actions)
-                is ReplyState.Message -> MessageSection(reply.notice, actions)
-                is ReplyState.Suggest -> SuggestSection(reply, actions)
-                ReplyState.Idle -> {
-                    BudgetBanner(budget, actions)
-                    Chat(entries, paused, showPronunciation, actions)
+            // Chat, reply, ideas and notices fade into each other instead of switching abruptly.
+            AnimatedContent(
+                targetState = reply,
+                contentKey = { it::class },
+                transitionSpec = { Motion.fadeThrough() },
+                label = "section",
+            ) { r ->
+                Column {
+                    when (r) {
+                        is ReplyState.Active -> ReplySection(r, actions)
+                        is ReplyState.Message -> MessageSection(r.notice, actions)
+                        is ReplyState.Suggest -> SuggestSection(r, actions)
+                        ReplyState.Idle -> {
+                            BudgetBanner(budget, actions)
+                            Chat(entries, paused, showPronunciation, actions)
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+/** Shared timings: short and gentle, so the card never feels slow. */
+private object Motion {
+    const val ENTER_MS = 200
+    const val FADE_IN_MS = 180
+    const val FADE_OUT_MS = 90
+    const val SIZE_MS = 220
+    const val SLIDE_MS = 220
+
+    fun fadeThrough(): ContentTransform =
+        fadeIn(tween(FADE_IN_MS, delayMillis = FADE_OUT_MS)) togetherWith fadeOut(tween(FADE_OUT_MS))
+
+    /** [direction] 1 = to a newer message (comes in from the right), -1 = to an older one. */
+    fun slide(direction: Int): ContentTransform =
+        (slideInHorizontally(tween(SLIDE_MS)) { w -> direction * w / 5 } + fadeIn(tween(SLIDE_MS))) togetherWith
+            (slideOutHorizontally(tween(SLIDE_MS)) { w -> -direction * w / 5 } + fadeOut(tween(FADE_OUT_MS)))
+}
+
+/** Fades and grows slightly into place the first time it is shown. */
+@Composable
+private fun Modifier.popIn(): Modifier {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(Motion.ENTER_MS)) }
+    return graphicsLayer {
+        alpha = progress.value
+        val scale = 0.94f + 0.06f * progress.value
+        scaleX = scale
+        scaleY = scale
     }
 }
 
@@ -164,6 +218,7 @@ private fun Bubble(paused: Boolean, actions: PanelActions) {
         modifier = Modifier
             .padding(4.dp)
             .size(48.dp)
+            .popIn()
             .windowDrag(actions, onTap = actions::toggleCollapse),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer,
@@ -239,31 +294,49 @@ private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: B
             },
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (entry == null) {
-            Note(if (paused) "Paused. Not reading messages." else "Messages in Arabic, Chinese, Korean or Japanese appear here.")
-        } else {
-            ChatBubble(MaterialTheme.colorScheme.surfaceContainerHighest, FriendShape, alignEnd = true) {
-                Text(
-                    entry.original + if (entry.truncated) " … (cut)" else "",
-                    style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        // Swiping, or a new message arriving, slides the old message out and the new one in.
+        AnimatedContent(
+            targetState = entry,
+            contentKey = { it?.key },
+            transitionSpec = {
+                val from = entries.indexOfFirst { it.key == initialState?.key }
+                val to = entries.indexOfFirst { it.key == targetState?.key }
+                if (from < 0 || to < 0) Motion.fadeThrough() else Motion.slide(if (to >= from) 1 else -1)
+            },
+            label = "message",
+        ) { shown ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (shown == null) {
+                    Note(if (paused) "Paused. Not reading messages." else "Messages in Arabic, Chinese, Korean or Japanese appear here.")
+                } else {
+                    MessageBody(shown, details, showPronunciation)
+                }
             }
-            val romanization = (entry.state as? EntryState.Done)?.result?.romanization
-            if (showPronunciation && romanization != null) {
-                Text(
-                    romanization,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (details) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                )
-            }
-            when (val s = entry.state) {
+        }
+    }
+    if (menu) Menu(paused, actions) { menu = false } else BottomRow(entries.size, index, entry, actions) { menu = true }
+}
+
+@Composable
+private fun MessageBody(entry: FeedEntry, details: Boolean, showPronunciation: Boolean) {
+    ChatBubble(MaterialTheme.colorScheme.surfaceContainerHighest, FriendShape, alignEnd = true) {
+        Text(
+            entry.original + if (entry.truncated) " … (cut)" else "",
+            style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    // "Translating…" fades into the translation when it arrives.
+    AnimatedContent(
+        targetState = entry.state,
+        contentKey = { it::class },
+        transitionSpec = { Motion.fadeThrough() },
+        label = "state",
+    ) { state ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            when (state) {
                 EntryState.Pending -> ChatBubble(MaterialTheme.colorScheme.secondaryContainer, EnglishShape, alignEnd = false) {
                     PendingTimer(entry.key)
                 }
@@ -271,34 +344,52 @@ private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: B
                     ChatBubble(MaterialTheme.colorScheme.errorContainer, EnglishShape, alignEnd = false) {
                         Text("Couldn't translate this one", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                     }
-                    Note(s.reason.explain())
+                    Note(state.reason.explain())
                 }
-                is EntryState.Done -> {
-                    ChatBubble(MaterialTheme.colorScheme.primaryContainer, EnglishShape, alignEnd = false) {
-                        Text(
-                            s.result.translation,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = if (details) Int.MAX_VALUE else 4,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    s.result.alternative?.let { alt ->
-                        Text(
-                            "unclear · or “$alt”",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Amber,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.background(AmberBg, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
-                    if (details) Details(s)
-                }
+                is EntryState.Done -> DoneBody(state, details, showPronunciation)
             }
         }
     }
-    if (menu) Menu(paused, actions) { menu = false } else BottomRow(entries.size, index, entry, actions) { menu = true }
+}
+
+@Composable
+private fun DoneBody(s: EntryState.Done, details: Boolean, showPronunciation: Boolean) {
+    val romanization = s.result.romanization
+    if (showPronunciation && romanization != null) {
+        Text(
+            romanization,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (details) Int.MAX_VALUE else 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+        )
+    }
+    ChatBubble(MaterialTheme.colorScheme.primaryContainer, EnglishShape, alignEnd = false) {
+        Text(
+            s.result.translation,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = if (details) Int.MAX_VALUE else 4,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    s.result.alternative?.let { alt ->
+        Text(
+            "unclear · or “$alt”",
+            style = MaterialTheme.typography.labelMedium,
+            color = Amber,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.background(AmberBg, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+    AnimatedVisibility(
+        visible = details,
+        enter = expandVertically(tween(Motion.SIZE_MS)) + fadeIn(tween(Motion.FADE_IN_MS)),
+        exit = shrinkVertically(tween(Motion.SIZE_MS)) + fadeOut(tween(Motion.FADE_OUT_MS)),
+    ) { Details(s) }
 }
 
 /** meta · dots · ⋯ · Translate. */
