@@ -19,7 +19,11 @@ Gulf/Saudi Arabic, Chinese (Mandarin and Cantonese), Korean and Japanese:
   **Translate** for your reply (**Use it** fills TikTok's message box; you press Send). No reply
   ideas, comments or captions in TikTok.
 
-Translations come from Google Gemini (default) or Groq, using your own API keys.
+Translations come from Google Gemini (default), Groq, Mistral or OpenRouter, using your own API
+keys. Mistral and OpenRouter start with no model: save the key, tap **Test connection**, then tap a
+suggested model (Mistral lists Saba, built for Arabic, first; OpenRouter lists only free models).
+The backup provider is the first other one, in that order, that has a key and a model. Free tiers
+have daily limits and may use what you send to improve their models.
 
 ## Privacy
 

@@ -123,7 +123,8 @@ private fun TodayRow(d: DayUsage) {
 
 @Composable
 private fun WeekTable(days: List<DayUsage>) {
-    val providers = ProviderId.entries
+    // Only providers used this week, so four columns never squeeze the table.
+    val providers = ProviderId.entries.filter { p -> days.any { it.provider == p } }.ifEmpty { listOf(ProviderId.GEMINI) }
     Row {
         Text("Day", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
         providers.forEach {

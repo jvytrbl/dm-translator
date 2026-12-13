@@ -7,6 +7,8 @@ import io.github.jvytrbl.dmtranslator.core.translate.ConnectionTester
 import io.github.jvytrbl.dmtranslator.core.translate.GeminiProvider
 import io.github.jvytrbl.dmtranslator.core.translate.GroqProvider
 import io.github.jvytrbl.dmtranslator.core.translate.HttpClientFactory
+import io.github.jvytrbl.dmtranslator.core.translate.OpenAiCompatibleProvider
+import io.github.jvytrbl.dmtranslator.core.translate.OpenAiSpec
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderChain
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.core.translate.RequestGate
@@ -71,22 +73,26 @@ class AppContainer(app: Application) {
         return when (id) {
             ProviderId.GEMINI -> GeminiProvider(http, key, s.geminiModel, s.thinkingLevel, usageSink)
             ProviderId.GROQ -> GroqProvider(http, key, s.groqModel, s.groqEffort, usageSink)
+            ProviderId.MISTRAL -> OpenAiCompatibleProvider(OpenAiSpec.MISTRAL, http, key, s.mistralModel, usageSink)
+            ProviderId.OPENROUTER -> OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http, key, s.openrouterModel, usageSink)
         }
     }
 
-    /** Primary from settings; the other provider becomes the fallback when its key is configured. */
+    /** The backup: the first other provider (in [ProviderId] order) with a key and a model. */
+    private fun backupFor(s: AppSettings): ProviderId? = ProviderId.entries.firstOrNull { it != s.primary && s.ready(it) }
+
+    /** Primary from settings; [backupFor] takes over on 429 or a 5xx error. */
     suspend fun translationService(): TranslationService? {
         val s = settings.current()
         val primary = provider(s.primary, s) ?: return null
-        val other = if (s.primary == ProviderId.GEMINI) ProviderId.GROQ else ProviderId.GEMINI
-        val fallback = provider(other, s)
+        val fallback = backupFor(s)?.let { provider(it, s) }
         return TranslationService(ProviderChain(primary, fallback, gate, requestConfig, log, budgetAllows = budgetAllows), validationConfig, log)
     }
 
-    /** The non-primary provider on its own (no fallback), for the optional side-by-side check. */
+    /** The backup provider on its own (no fallback), for the optional side-by-side check. */
     suspend fun secondaryService(): Pair<ProviderId, TranslationService>? {
         val s = settings.current()
-        val other = if (s.primary == ProviderId.GEMINI) ProviderId.GROQ else ProviderId.GEMINI
+        val other = backupFor(s) ?: return null
         val provider = provider(other, s) ?: return null
         return other to TranslationService(ProviderChain(provider, null, gate, requestConfig, log, budgetAllows = budgetAllows), validationConfig, log)
     }

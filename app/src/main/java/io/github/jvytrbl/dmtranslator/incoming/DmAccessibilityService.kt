@@ -36,6 +36,7 @@ import io.github.jvytrbl.dmtranslator.outgoing.OutgoingUiState
 import io.github.jvytrbl.dmtranslator.outgoing.ReplyTranslator
 import io.github.jvytrbl.dmtranslator.outgoing.toError
 import io.github.jvytrbl.dmtranslator.settings.AppSettings
+import io.github.jvytrbl.dmtranslator.ui.label
 import io.github.jvytrbl.dmtranslator.ui.theme.DmTranslatorTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -532,7 +533,6 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     override fun requestDetails(key: String) =
         if (model.mode.value == ScreenMode.DM) feed.requestDetails(key) else browseFeed.requestDetails(key)
 
-    private fun ProviderId.label() = if (this == ProviderId.GEMINI) "Gemini" else "Groq"
 
     private fun AccessibilityNodeInfo?.isSupported(): Boolean = ChatApp.from(this?.packageName) != null
 

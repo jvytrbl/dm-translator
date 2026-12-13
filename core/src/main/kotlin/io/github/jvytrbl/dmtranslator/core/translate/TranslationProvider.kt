@@ -4,7 +4,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-enum class ProviderId { GEMINI, GROQ }
+/** Declaration order is also the backup order: the first other provider with a key and a model is the fallback. */
+enum class ProviderId { GEMINI, GROQ, MISTRAL, OPENROUTER }
 
 enum class ResponseKind { INCOMING, OUTGOING, SUGGEST }
 
@@ -67,7 +68,7 @@ object ModelIds {
     private val GROQ = Regex("^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 
     fun isValid(provider: ProviderId, id: String): Boolean = when (provider) {
-        ProviderId.GEMINI -> GEMINI.matches(id)
-        ProviderId.GROQ -> GROQ.matches(id) && !id.contains("..")
+        ProviderId.GEMINI, ProviderId.MISTRAL -> GEMINI.matches(id)
+        ProviderId.GROQ, ProviderId.OPENROUTER -> GROQ.matches(id) && !id.contains("..")
     }
 }

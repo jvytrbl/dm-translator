@@ -2,6 +2,7 @@ package io.github.jvytrbl.dmtranslator.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,6 +91,8 @@ fun SettingsScreen(vm: SettingsViewModel) {
             SetupSection(s)
             KeyCard(ProviderId.GEMINI, s.hasGeminiKey, required = true, vm)
             KeyCard(ProviderId.GROQ, s.hasGroqKey, required = false, vm)
+            KeyCard(ProviderId.MISTRAL, s.hasMistralKey, required = false, vm)
+            KeyCard(ProviderId.OPENROUTER, s.hasOpenrouterKey, required = false, vm)
             ProviderCard(s, vm)
             ModelCard(s, vm)
             BehaviourCard(s, vm)
@@ -112,8 +115,9 @@ internal fun Section(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun KeyCard(id: ProviderId, saved: Boolean, required: Boolean, vm: SettingsViewModel) {
     val input = rememberTextFieldState()
-    Section("${id.label()} API key" + if (required) "" else " (optional fallback)") {
+    Section("${id.label()} API key" + if (required) "" else " (optional)") {
         Text(if (saved) "Saved and encrypted on this device." else "Not set.", style = MaterialTheme.typography.bodySmall)
+        id.keyNote()?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         OutlinedSecureTextField(
             state = input,
             label = { Text(if (saved) "Replace key" else "Paste key") },
@@ -136,7 +140,7 @@ private fun KeyCard(id: ProviderId, saved: Boolean, required: Boolean, vm: Setti
 private fun ProviderCard(s: AppSettings, vm: SettingsViewModel) {
     Section("Primary provider") {
         ProviderId.entries.forEach { id ->
-            val enabled = id == ProviderId.GEMINI || s.hasGroqKey
+            val enabled = id == ProviderId.GEMINI || s.ready(id)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -149,7 +153,8 @@ private fun ProviderCard(s: AppSettings, vm: SettingsViewModel) {
             }
         }
         Text(
-            "If the other provider's key is set, it is used automatically when the primary returns 429 (rate limited) or a 5xx error.",
+            "A provider can be chosen once it has a key and a model. The first other ready provider " +
+                "(in this order) is the backup, used when the primary returns 429 (rate limited) or a 5xx error.",
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -160,7 +165,13 @@ private fun ModelCard(s: AppSettings, vm: SettingsViewModel) {
     Section("Model IDs") {
         ModelField(ProviderId.GEMINI, s.geminiModel, vm)
         ModelField(ProviderId.GROQ, s.groqModel, vm)
-        Text("Use Test connection to check an ID against the provider's live model list.", style = MaterialTheme.typography.bodySmall)
+        if (s.hasMistralKey) ModelField(ProviderId.MISTRAL, s.mistralModel, vm)
+        if (s.hasOpenrouterKey) ModelField(ProviderId.OPENROUTER, s.openrouterModel, vm)
+        Text(
+            "Use Test connection to check an ID against the provider's live model list, then tap a suggested ID to use it. " +
+                "Mistral and OpenRouter start with no model: run Test connection and pick one (OpenRouter lists only free models).",
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
@@ -172,6 +183,7 @@ private fun ModelField(id: ProviderId, current: String, vm: SettingsViewModel) {
             value = value,
             onValueChange = { value = it },
             label = { Text(id.label()) },
+            placeholder = { Text("Pick one via Test connection") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
             modifier = Modifier.weight(1f),
@@ -282,24 +294,27 @@ private fun TestCard(test: TestState, vm: SettingsViewModel) {
                 test.unreadableKeys.forEach {
                     Text("✗ ${it.label()}: the saved key can't be decrypted on this device. Remove it and paste it again.")
                 }
-                test.reports.forEach { ReportView(it) }
+                test.reports.forEach { r -> ReportView(r) { vm.saveModel(r.provider, it) } }
             }
         }
     }
 }
 
 @Composable
-private fun ReportView(r: ConnectionReport) {
+private fun ReportView(r: ConnectionReport, useModel: (String) -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(r.provider.label(), style = MaterialTheme.typography.titleSmall)
-            Text(
-                when (val m = r.model) {
-                    ModelCheck.Found -> "✓ Model ID found"
-                    is ModelCheck.NotFound -> "✗ Model ID not found. Available: " + m.suggestions.joinToString().ifEmpty { "none listed" }
-                    is ModelCheck.ListFailed -> "✗ Couldn't list models: " + m.error.describe()
-                },
-            )
+            when (val m = r.model) {
+                ModelCheck.Found -> Text("✓ Model ID found")
+                is ModelCheck.NotFound -> {
+                    Text(if (m.suggestions.isEmpty()) "✗ Model ID not found, and none listed." else "✗ Model ID not found. Tap one to use it:")
+                    m.suggestions.forEach { id ->
+                        TextButton(onClick = { useModel(id) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(id) }
+                    }
+                }
+                is ModelCheck.ListFailed -> Text("✗ Couldn't list models: " + m.error.describe())
+            }
             when (val t = r.translation) {
                 TranslationCheck.NotRun -> Unit
                 is TranslationCheck.Ok -> Text("✓ Sample translated and validated: \"${t.result.translation}\"")
@@ -307,6 +322,14 @@ private fun ReportView(r: ConnectionReport) {
             }
         }
     }
+}
+
+@Composable
+/** Where to get a key and what its free tier means. */
+private fun ProviderId.keyNote(): String? = when (this) {
+    ProviderId.MISTRAL -> "Free Experiment plan at console.mistral.ai. Mistral may use what you send to improve its models. Saba is the model built for Arabic."
+    ProviderId.OPENROUTER -> "Key at openrouter.ai. Only free models are offered; they have daily request limits, and some may keep prompts for training."
+    else -> null
 }
 
 @Composable

@@ -28,6 +28,9 @@ data class AppSettings(
     val primary: ProviderId = ProviderId.GEMINI,
     val geminiModel: String = GeminiProvider.DEFAULT_MODEL,
     val groqModel: String = GroqProvider.DEFAULT_MODEL,
+    /** Mistral and OpenRouter have no default: the user picks one from the live list (Test connection). */
+    val mistralModel: String = "",
+    val openrouterModel: String = "",
     val thinkingLevel: ThinkingLevel = ThinkingLevel.MINIMAL,
     val groqEffort: GroqEffort = GroqEffort.LOW,
     val arabiziEnabled: Boolean = false,
@@ -42,12 +45,28 @@ data class AppSettings(
     val budgetOverrideDay: String? = null,
     val hasGeminiKey: Boolean = false,
     val hasGroqKey: Boolean = false,
+    val hasMistralKey: Boolean = false,
+    val hasOpenrouterKey: Boolean = false,
     /** Where the user dragged the panel, as fractions of the screen (0..1); null = default spot. */
     val cardPos: PanelPos? = null,
     val bubblePos: PanelPos? = null,
 ) {
-    fun modelFor(id: ProviderId): String = if (id == ProviderId.GEMINI) geminiModel else groqModel
-    fun hasKey(id: ProviderId): Boolean = if (id == ProviderId.GEMINI) hasGeminiKey else hasGroqKey
+    fun modelFor(id: ProviderId): String = when (id) {
+        ProviderId.GEMINI -> geminiModel
+        ProviderId.GROQ -> groqModel
+        ProviderId.MISTRAL -> mistralModel
+        ProviderId.OPENROUTER -> openrouterModel
+    }
+
+    fun hasKey(id: ProviderId): Boolean = when (id) {
+        ProviderId.GEMINI -> hasGeminiKey
+        ProviderId.GROQ -> hasGroqKey
+        ProviderId.MISTRAL -> hasMistralKey
+        ProviderId.OPENROUTER -> hasOpenrouterKey
+    }
+
+    /** A provider can be used once it has a key and a valid model. */
+    fun ready(id: ProviderId): Boolean = hasKey(id) && ModelIds.isValid(id, modelFor(id))
 }
 
 data class PanelPos(val x: Float, val y: Float)
@@ -62,6 +81,8 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
             primary = p[PRIMARY]?.let { runCatching { ProviderId.valueOf(it) }.getOrNull() } ?: ProviderId.GEMINI,
             geminiModel = p[GEMINI_MODEL]?.takeIf { ModelIds.isValid(ProviderId.GEMINI, it) } ?: GeminiProvider.DEFAULT_MODEL,
             groqModel = p[GROQ_MODEL]?.takeIf { ModelIds.isValid(ProviderId.GROQ, it) } ?: GroqProvider.DEFAULT_MODEL,
+            mistralModel = p[MISTRAL_MODEL]?.takeIf { ModelIds.isValid(ProviderId.MISTRAL, it) } ?: "",
+            openrouterModel = p[OPENROUTER_MODEL]?.takeIf { ModelIds.isValid(ProviderId.OPENROUTER, it) } ?: "",
             thinkingLevel = p[THINKING]?.let { runCatching { ThinkingLevel.valueOf(it) }.getOrNull() } ?: ThinkingLevel.MINIMAL,
             groqEffort = p[GROQ_EFFORT]?.let { runCatching { GroqEffort.valueOf(it) }.getOrNull() } ?: GroqEffort.LOW,
             arabiziEnabled = p[ARABIZI] ?: false,
@@ -73,6 +94,8 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
             budgetOverrideDay = p[BUDGET_OVERRIDE],
             hasGeminiKey = p[GEMINI_KEY] != null,
             hasGroqKey = p[GROQ_KEY] != null,
+            hasMistralKey = p[MISTRAL_KEY] != null,
+            hasOpenrouterKey = p[OPENROUTER_KEY] != null,
             cardPos = pos(p[CARD_X], p[CARD_Y]),
             bubblePos = pos(p[BUBBLE_X], p[BUBBLE_Y]),
         )
@@ -100,7 +123,7 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
     suspend fun clearApiKey(id: ProviderId) {
         store.edit {
             it.remove(keyPref(id))
-            if (id == ProviderId.GROQ && it[PRIMARY] == ProviderId.GROQ.name) it[PRIMARY] = ProviderId.GEMINI.name
+            if (id != ProviderId.GEMINI && it[PRIMARY] == id.name) it[PRIMARY] = ProviderId.GEMINI.name
         }
     }
 
@@ -109,7 +132,7 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
     suspend fun setModel(id: ProviderId, model: String): Boolean {
         val m = model.trim()
         if (!ModelIds.isValid(id, m)) return false
-        store.edit { it[if (id == ProviderId.GEMINI) GEMINI_MODEL else GROQ_MODEL] = m }
+        store.edit { it[modelPref(id)] = m }
         return true
     }
 
@@ -141,7 +164,19 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
     private fun pos(x: Float?, y: Float?): PanelPos? =
         if (x != null && y != null && x in 0f..1f && y in 0f..1f) PanelPos(x, y) else null
 
-    private fun keyPref(id: ProviderId) = if (id == ProviderId.GEMINI) GEMINI_KEY else GROQ_KEY
+    private fun keyPref(id: ProviderId) = when (id) {
+        ProviderId.GEMINI -> GEMINI_KEY
+        ProviderId.GROQ -> GROQ_KEY
+        ProviderId.MISTRAL -> MISTRAL_KEY
+        ProviderId.OPENROUTER -> OPENROUTER_KEY
+    }
+
+    private fun modelPref(id: ProviderId) = when (id) {
+        ProviderId.GEMINI -> GEMINI_MODEL
+        ProviderId.GROQ -> GROQ_MODEL
+        ProviderId.MISTRAL -> MISTRAL_MODEL
+        ProviderId.OPENROUTER -> OPENROUTER_MODEL
+    }
 
     enum class KeySaveResult { Saved, Empty, Invalid }
 
@@ -149,9 +184,13 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
         const val MAX_KEY_CHARS = 512
         val GEMINI_KEY = stringPreferencesKey("gemini_key_enc")
         val GROQ_KEY = stringPreferencesKey("groq_key_enc")
+        val MISTRAL_KEY = stringPreferencesKey("mistral_key_enc")
+        val OPENROUTER_KEY = stringPreferencesKey("openrouter_key_enc")
         val PRIMARY = stringPreferencesKey("primary_provider")
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
         val GROQ_MODEL = stringPreferencesKey("groq_model")
+        val MISTRAL_MODEL = stringPreferencesKey("mistral_model")
+        val OPENROUTER_MODEL = stringPreferencesKey("openrouter_model")
         val THINKING = stringPreferencesKey("thinking_level")
         val GROQ_EFFORT = stringPreferencesKey("groq_reasoning_effort")
         val ARABIZI = booleanPreferencesKey("arabizi_enabled")

@@ -105,4 +105,6 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 fun ProviderId.label(): String = when (this) {
     ProviderId.GEMINI -> "Gemini"
     ProviderId.GROQ -> "Groq"
+    ProviderId.MISTRAL -> "Mistral"
+    ProviderId.OPENROUTER -> "OpenRouter"
 }

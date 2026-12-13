@@ -53,9 +53,11 @@ class ConnectionTester(
     }
 
     private fun suggest(id: ProviderId, ids: List<String>): List<String> = when (id) {
-        ProviderId.GEMINI -> ids.filter { it.contains("flash") }
-        ProviderId.GROQ -> ids
-    }.sorted().take(MAX_SUGGESTIONS)
+        ProviderId.GEMINI -> ids.filter { it.contains("flash") }.sorted()
+        // Saba (built for Arabic) first.
+        ProviderId.MISTRAL -> ids.sortedWith(compareBy<String> { !it.contains("saba") }.thenBy { it })
+        ProviderId.GROQ, ProviderId.OPENROUTER -> ids.sorted()
+    }.take(MAX_SUGGESTIONS)
 
     companion object {
         /** A real sample from the brief. */
