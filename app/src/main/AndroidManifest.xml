@@ -32,6 +32,31 @@
             </intent-filter>
         </activity>
 
+        <!-- Text-selection menu entries. Exported because other apps (Instagram) launch them. -->
+        <activity
+            android:name=".outgoing.ToGulfArabicActivity"
+            android:exported="true"
+            android:label="@string/process_to_gulf_arabic"
+            android:theme="@style/Theme.DmTranslator.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".outgoing.ToChineseActivity"
+            android:exported="true"
+            android:label="@string/process_to_chinese"
+            android:theme="@style/Theme.DmTranslator.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".incoming.DmAccessibilityService"
             android:exported="true"

@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.DmTranslator" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- See-through window: the dimmed background and card are drawn by Compose. Inherits day/night from the parent. -->
+    <style name="Theme.DmTranslator.Translucent">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+    </style>
     <color name="ic_launcher_background">#1E3A5F</color>
 </resources>

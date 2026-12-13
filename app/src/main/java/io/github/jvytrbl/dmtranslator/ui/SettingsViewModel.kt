@@ -59,6 +59,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setArabizi(enabled: Boolean) = viewModelScope.launch { container.settings.setArabizi(enabled) }
 
+    fun setBackTranslation(enabled: Boolean) = viewModelScope.launch { container.settings.setBackTranslation(enabled) }
+
     fun testConnection() {
         if (_test.value == TestState.Running) return
         _test.value = TestState.Running

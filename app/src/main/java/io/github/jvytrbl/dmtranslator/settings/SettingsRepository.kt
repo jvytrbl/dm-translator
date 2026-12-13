@@ -26,6 +26,7 @@ data class AppSettings(
     val groqModel: String = GroqProvider.DEFAULT_MODEL,
     val thinkingLevel: ThinkingLevel = ThinkingLevel.MINIMAL,
     val arabiziEnabled: Boolean = false,
+    val backTranslationEnabled: Boolean = true,
     val hasGeminiKey: Boolean = false,
     val hasGroqKey: Boolean = false,
 ) {
@@ -45,6 +46,7 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
             groqModel = p[GROQ_MODEL]?.takeIf { ModelIds.isValid(ProviderId.GROQ, it) } ?: GroqProvider.DEFAULT_MODEL,
             thinkingLevel = p[THINKING]?.let { runCatching { ThinkingLevel.valueOf(it) }.getOrNull() } ?: ThinkingLevel.MINIMAL,
             arabiziEnabled = p[ARABIZI] ?: false,
+            backTranslationEnabled = p[BACK_TRANSLATION] ?: true,
             hasGeminiKey = p[GEMINI_KEY] != null,
             hasGroqKey = p[GROQ_KEY] != null,
         )
@@ -89,6 +91,8 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
 
     suspend fun setArabizi(enabled: Boolean) = store.edit { it[ARABIZI] = enabled }
 
+    suspend fun setBackTranslation(enabled: Boolean) = store.edit { it[BACK_TRANSLATION] = enabled }
+
     private fun keyPref(id: ProviderId) = if (id == ProviderId.GEMINI) GEMINI_KEY else GROQ_KEY
 
     enum class KeySaveResult { Saved, Empty, Invalid }
@@ -102,5 +106,6 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
         val GROQ_MODEL = stringPreferencesKey("groq_model")
         val THINKING = stringPreferencesKey("thinking_level")
         val ARABIZI = booleanPreferencesKey("arabizi_enabled")
+        val BACK_TRANSLATION = booleanPreferencesKey("back_translation_enabled")
     }
 }

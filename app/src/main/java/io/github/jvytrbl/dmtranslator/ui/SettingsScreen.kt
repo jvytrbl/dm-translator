@@ -201,6 +201,14 @@ private fun BehaviourCard(s: AppSettings, vm: SettingsViewModel) {
             }
             Switch(checked = s.arabiziEnabled, onCheckedChange = vm::setArabizi)
         }
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Check my replies", style = MaterialTheme.typography.labelLarge)
+                Text("After translating your reply, translate it back to English so you can see what it says. Uses one extra request.", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = s.backTranslationEnabled, onCheckedChange = vm::setBackTranslation)
+        }
     }
 }
 

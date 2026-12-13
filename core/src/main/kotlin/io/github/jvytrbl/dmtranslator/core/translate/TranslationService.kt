@@ -51,6 +51,20 @@ sealed interface OutgoingOutcome {
 }
 
 /**
+ * What a reader of the outgoing translation would understand, produced by an independent
+ * incoming-style call (not the model's own claim about what it wrote).
+ */
+sealed interface BackTranslation {
+    /** [partial] is true when only the first part of a long reply could be checked. */
+    class Checked(val result: ValidatedIncoming, val partial: Boolean) : BackTranslation {
+        override fun toString(): String = "Checked($result, partial=$partial)"
+    }
+
+    /** The meaning couldn't be checked; the translation itself is still valid and usable. */
+    data class Unavailable(val reason: FailureReason?) : BackTranslation
+}
+
+/**
  * The only path from text to a displayable translation:
  * sanitize + gate (pipeline) -> provider chain -> OutputValidator -> one corrective retry -> fail safe.
  */
@@ -178,6 +192,20 @@ class TranslationService(
                 is OutgoingValidation.Valid -> OutgoingAttempt.Ok(v)
                 is OutgoingValidation.Rejected -> v.asAttempt()
             }
+        }
+    }
+
+    /**
+     * Translates validated outgoing text back to English through the full incoming path
+     * (sanitize, language gate, provider, validator, one corrective retry).
+     */
+    suspend fun backTranslate(outgoing: ValidatedOutgoing): BackTranslation {
+        val candidate = pipeline.prepareIncoming(listOf(outgoing.text), arabiziEnabled = false).singleOrNull()
+            ?: return BackTranslation.Unavailable(null)
+        return when (val o = translateIncoming(listOf(candidate)).single()) {
+            is IncomingOutcome.Translated -> BackTranslation.Checked(o.result, partial = candidate.truncated)
+            is IncomingOutcome.Failed -> BackTranslation.Unavailable(o.reason)
+            is IncomingOutcome.Skipped -> BackTranslation.Unavailable(null)
         }
     }
 

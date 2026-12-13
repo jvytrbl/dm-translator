@@ -5,6 +5,7 @@ import io.github.jvytrbl.dmtranslator.core.config.ValidationConfig
 import io.github.jvytrbl.dmtranslator.core.input.InputPipeline
 import io.github.jvytrbl.dmtranslator.core.log.DiagnosticsLog
 import io.github.jvytrbl.dmtranslator.core.log.LogEvent
+import io.github.jvytrbl.dmtranslator.core.translate.BackTranslation
 import io.github.jvytrbl.dmtranslator.core.translate.FailureReason
 import io.github.jvytrbl.dmtranslator.core.translate.IncomingOutcome
 import io.github.jvytrbl.dmtranslator.core.translate.OutgoingOutcome
@@ -12,6 +13,7 @@ import io.github.jvytrbl.dmtranslator.core.translate.ProviderChain
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderError
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.core.translate.RequestGate
+import io.github.jvytrbl.dmtranslator.core.translate.ResponseKind
 import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
 import io.github.jvytrbl.dmtranslator.core.translate.TranslationService
 import io.github.jvytrbl.dmtranslator.core.validate.SoftFlag
@@ -166,5 +168,59 @@ class TranslationServiceTest {
         assertEquals(OutgoingOutcome.InputRejected.TooLong(1000), e.service.translateOutgoing("a".repeat(1001), TargetLang.MANDARIN))
         assertEquals(OutgoingOutcome.InputRejected.Empty, e.service.translateOutgoing("​", TargetLang.MANDARIN))
         assertTrue(e.gemini.requests.isEmpty())
+    }
+
+    // --- back-translation ---
+
+    private suspend fun Env.outgoing(arabic: String): io.github.jvytrbl.dmtranslator.core.validate.ValidatedOutgoing {
+        gemini.succeed("""{"text":"$arabic"}""")
+        return (service.translateOutgoing("see you tomorrow", TargetLang.GULF_ARABIC) as OutgoingOutcome.Translated).result
+    }
+
+    @Test fun `back-translation is an independent incoming call on the translated text`() = runTest {
+        val e = Env(this)
+        val out = e.outgoing("نشوفك بكرة")
+        e.gemini.succeed(items(item("m1", "See you tomorrow")))
+        val back = e.service.backTranslate(out) as BackTranslation.Checked
+        assertEquals("See you tomorrow", back.result.translation)
+        assertFalse(back.partial)
+        val req = e.gemini.requests[1]
+        assertEquals(ResponseKind.INCOMING, req.kind)
+        assertTrue(req.userContent.contains("نشوفك بكرة"))
+        assertFalse(req.userContent.contains("see you tomorrow"))
+    }
+
+    @Test fun `back-translation keeps the ambiguity alternative`() = runTest {
+        val e = Env(this)
+        val out = e.outgoing("نشوفك بكرة")
+        e.gemini.succeed(items("""{"id":"m1","source_lang":"ar","translation":"See you tomorrow","slang_notes":[],"tone":"friendly","ambiguous":true,"alternative":"See you later"}"""))
+        val back = e.service.backTranslate(out) as BackTranslation.Checked
+        assertEquals("See you later", back.result.alternative)
+    }
+
+    @Test fun `back-translation invalid twice is unavailable, never shown`() = runTest {
+        val e = Env(this)
+        val out = e.outgoing("نشوفك بكرة")
+        e.gemini.succeed(items(item("m1", "نشوفك"))).succeed(items(item("m1", "بكرة")))
+        val back = e.service.backTranslate(out)
+        assertEquals(BackTranslation.Unavailable(FailureReason.Validation(ValidationFailure.WRONG_SCRIPT)), back)
+        assertEquals(3, e.gemini.requests.size)
+    }
+
+    @Test fun `back-translation provider failure is unavailable`() = runTest {
+        val e = Env(this)
+        val out = e.outgoing("نشوفك بكرة")
+        e.gemini.fail(ProviderError.AUTH, 401)
+        assertEquals(BackTranslation.Unavailable(FailureReason.Provider(ProviderError.AUTH)), e.service.backTranslate(out))
+    }
+
+    @Test fun `back-translation of a reply longer than the message cap is marked partial`() = runTest {
+        val e = Env(this)
+        val long = "نشوفك بكرة ".repeat(110).trim()
+        e.gemini.succeed("""{"text":"$long"}""")
+        val out = (e.service.translateOutgoing("see you tomorrow ".repeat(55).trim(), TargetLang.GULF_ARABIC) as OutgoingOutcome.Translated).result
+        e.gemini.succeed(items(item("m1", "See you tomorrow, see you tomorrow, see you tomorrow")))
+        val back = e.service.backTranslate(out) as BackTranslation.Checked
+        assertTrue(back.partial)
     }
 }
