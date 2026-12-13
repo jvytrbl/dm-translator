@@ -21,6 +21,9 @@ Translations come from Google Gemini (default) or Groq, using your own API keys.
 
 - Message text is sent only to the provider you configured (and to the other provider if you saved
   its key, as a fallback). Free API tiers may use submitted text to improve their products.
+- To get the meaning right (for example "he" vs "it"), each request also carries the 4 lines just
+  before the message on screen as background, including your own messages. They are not translated
+  or stored.
 - Nothing is written to disk except your settings and your API keys, which are encrypted with the
   Android Keystore. Translations are kept in memory only.
 - The accessibility service reads text in Instagram only. Its only action is replacing the text in

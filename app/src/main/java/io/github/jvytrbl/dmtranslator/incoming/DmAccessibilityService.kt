@@ -81,6 +81,9 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     private var browseNow: List<IncomingCandidate> = emptyList()
 
     @Volatile
+    private var browseLines: List<String> = emptyList()
+
+    @Volatile
     private var snapshotKeys: Set<String> = emptySet()
 
     private val rules by lazy { ScreenRules() }
@@ -101,12 +104,17 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         require(cfg.maxEntries <= container.validationConfig.maxBatchSize)
         return IncomingFeed(
             scope, cfg, SystemClock::elapsedRealtime,
-            translate = { batch ->
-                container.translationService()?.translateIncoming(batch, quick = settings.quickMode, romanize = settings.pronunciation)
+            translate = { batch, context ->
+                container.translationService()
+                    ?.translateIncoming(batch, quick = settings.quickMode, romanize = settings.pronunciation, context = context)
             },
-            details = { c -> container.translationService()?.translateIncoming(listOf(c), quick = false, romanize = settings.pronunciation) },
-            compare = { batch ->
-                container.secondaryService()?.let { (id, service) -> CompareBatch(id.label(), service.translateIncoming(batch)) }
+            details = { c, context ->
+                container.translationService()
+                    ?.translateIncoming(listOf(c), quick = false, romanize = settings.pronunciation, context = context)
+            },
+            compare = { batch, context ->
+                container.secondaryService()
+                    ?.let { (id, service) -> CompareBatch(id.label(), service.translateIncoming(batch, context = context)) }
             },
         )
     }
@@ -163,16 +171,15 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
             anchorTop = messageListTop(root)
             main.launch { applyOverlay() }
             if (model.paused.value) return
-            val result = scanner.scan(NodeAdapter(root))
-            feed.onScreen(pipeline.prepareIncoming(result.messageTexts(), settings.arabiziEnabled))
+            val texts = scanner.scan(NodeAdapter(root)).messageTexts()
+            feed.onScreen(pipeline.prepareIncoming(texts, settings.arabiziEnabled), pipeline.prepareContext(texts))
         } else {
             anchorTop = null
             // Counting is local (no network). Arabizi is left out here: in captions it would mistake
             // too much ordinary English for Arabic.
-            browseNow = if (model.paused.value) emptyList() else {
-                val texts = rules.browseTexts(scanner.scan(NodeAdapter(root)).messageTexts())
-                pipeline.prepareIncoming(texts, arabiziEnabled = false)
-            }
+            val texts = if (model.paused.value) emptyList() else rules.browseTexts(scanner.scan(NodeAdapter(root)).messageTexts())
+            browseLines = pipeline.prepareContext(texts)
+            browseNow = pipeline.prepareIncoming(texts, arabiziEnabled = false)
             publishBrowse()
             main.launch { applyOverlay() }
         }
@@ -215,7 +222,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     private fun translateBrowse() {
         val now = browseNow
         snapshotKeys = snapshotKeys + now.map { it.key }
-        browseFeed.onScreen(now)
+        browseFeed.onScreen(now, browseLines)
         model.browseOpen.value = true
         publishBrowse()
         applyOverlay()

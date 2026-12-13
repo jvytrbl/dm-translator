@@ -86,6 +86,10 @@ data class FeedConfig(
     val cacheSize: Int = 500,
     /** A failed message is retried no sooner than this, so a 429 or outage doesn't cause a request storm. */
     val failedRetryMs: Long = 30_000,
+    /** Earlier lines on screen sent with each request as background (never translated): topic, he/she vs it. */
+    val contextMessages: Int = 4,
+    /** Each background line is cut to this many characters to keep requests small. */
+    val contextMaxChars: Int = 300,
 )
 
 /** Daily token budget. Totals come from what the providers report (see UsageLedger). */

@@ -36,6 +36,7 @@ class IncomingFeedTest {
 
     private inner class Env(scope: TestScope, cfg: FeedConfig = FeedConfig()) {
         val calls = mutableListOf<List<String>>()
+        val contexts = mutableListOf<List<String>>()
         val compareCalls = mutableListOf<List<String>>()
         var respond: (List<IncomingCandidate>) -> List<IncomingOutcome>? = { b -> b.map { ok(it) } }
         var gate: CompletableDeferred<Unit>? = null
@@ -46,9 +47,9 @@ class IncomingFeedTest {
         }
         val feed = IncomingFeed(
             scope.backgroundScope, cfg, now = { scope.testScheduler.currentTime },
-            translate = { b -> calls += b.map { it.text }; gate?.await(); respond(b) },
-            compare = { b -> compareCalls += b.map { it.text }; compareRespond(b) },
-            details = { c -> detailCalls += c.text; detailRespond(c) },
+            translate = { b, ctx -> calls += b.map { it.text }; contexts += ctx; gate?.await(); respond(b) },
+            compare = { b, _ -> compareCalls += b.map { it.text }; compareRespond(b) },
+            details = { c, _ -> detailCalls += c.text; detailRespond(c) },
         )
     }
 
@@ -61,8 +62,8 @@ class IncomingFeedTest {
         assertTrue(entries.all { it.state is EntryState.Done })
         e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD))
         runCurrent()
-        // Newest first on its own, then the rest; nothing is sent again on the second scan.
-        assertEquals(listOf(listOf(Fixtures.TRANSLATOR_BAD), listOf(Fixtures.KHAYES)), e.calls)
+        // Both in one request; nothing is sent again on the second scan.
+        assertEquals(listOf(listOf(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD)), e.calls)
     }
 
     @Test fun `only messages not yet translated are sent`() = runTest {
@@ -98,10 +99,10 @@ class IncomingFeedTest {
         assertEquals(10, shown.size)
         assertEquals("رسالة رقم 5", shown.first())
         assertEquals("رسالة رقم 14", shown.last())
-        assertEquals(listOf(listOf("رسالة رقم 14"), (5..13).map { "رسالة رقم $it" }), e.calls)
+        assertEquals(listOf((5..14).map { "رسالة رقم $it" }), e.calls)
     }
 
-    @Test fun `newest-first applies only when the newest message is still untranslated`() = runTest {
+    @Test fun `a burst goes in one request without messages already translated`() = runTest {
         val e = Env(this)
         e.feed.onScreen(cands(Fixtures.KHAYES))
         runCurrent()
@@ -276,5 +277,28 @@ class IncomingFeedTest {
         e.respond = { b -> b.map { ok(it) } }
         advanceTimeBy(31_000)
         assertTrue(e.feed.entries.value.single().state is EntryState.Done)
+    }
+
+    @Test fun `each request carries the lines just before it as background, never the batch itself`() = runTest {
+        val e = Env(this, FeedConfig(contextMessages = 2))
+        val lines = pipeline.prepareContext(listOf("re1emy", "I see", "It's pretty comfy right?", Fixtures.KHAYES, "Ahaaa", Fixtures.TRANSLATOR_BAD))
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD), lines)
+        runCurrent()
+        assertEquals(listOf(listOf(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD)), e.calls)
+        assertEquals(listOf(listOf("I see", "It's pretty comfy right?")), e.contexts)
+    }
+
+    @Test fun `background lines are cut to the configured length`() = runTest {
+        val e = Env(this, FeedConfig(contextMaxChars = 5))
+        e.feed.onScreen(cands(Fixtures.KHAYES), pipeline.prepareContext(listOf("a long English line", Fixtures.KHAYES)))
+        runCurrent()
+        assertEquals(listOf(listOf("a lon")), e.contexts)
+    }
+
+    @Test fun `no lines means no background`() = runTest {
+        val e = Env(this)
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(listOf(emptyList<String>()), e.contexts)
     }
 }

@@ -4,6 +4,7 @@ import io.github.jvytrbl.dmtranslator.core.validate.SentMessage
 import io.github.jvytrbl.dmtranslator.core.validate.ValidationFailure
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 class PromptBuilder {
@@ -11,11 +12,17 @@ class PromptBuilder {
     @Serializable
     private class PromptMessage(val id: String, val text: String)
 
-    fun incomingUser(sent: List<SentMessage>, correction: ValidationFailure? = null): String {
+    /** [context]: earlier lines on the same screen, oldest first, for understanding only. */
+    fun incomingUser(sent: List<SentMessage>, correction: ValidationFailure? = null, context: List<String> = emptyList()): String {
         val payload = sent.map { PromptMessage(it.id, neutralizeTags(it.text)) }
         val array = json.encodeToString(ListSerializer(PromptMessage.serializer()), payload)
         val sb = StringBuilder()
-            .append("Translate every message in the block below.\n")
+        if (context.isNotEmpty()) {
+            val lines = json.encodeToString(ListSerializer(String.serializer()), context.map(::neutralizeTags))
+            sb.append("Earlier lines on the same screen, for understanding only (do not translate):\n")
+                .append("<context>\n").append(lines).append("\n</context>\n\n")
+        }
+        sb.append("Translate every message in the block below.\n")
             .append("<messages>\n").append(array).append("\n</messages>")
         correction?.let { sb.append("\n\n").append(Prompts.incomingCorrection(it.toCorrection())) }
         return sb.toString()
@@ -49,8 +56,8 @@ class PromptBuilder {
     private companion object {
         val json = Json { prettyPrint = false }
 
-        /** Turns any <message(s)> / </message(s)> look-alike into harmless angle quotes. "<3" is untouched. */
-        val TAG = Regex("<(\\s*/?\\s*messages?\\s*)>", RegexOption.IGNORE_CASE)
+        /** Turns any <message(s)> / <context> look-alike (or closing tag) into harmless angle quotes. "<3" is untouched. */
+        val TAG = Regex("<(\\s*/?\\s*(?:messages?|context)\\s*)>", RegexOption.IGNORE_CASE)
 
         fun neutralizeTags(text: String): String = TAG.replace(text) { "‹" + it.groupValues[1] + "›" }
     }

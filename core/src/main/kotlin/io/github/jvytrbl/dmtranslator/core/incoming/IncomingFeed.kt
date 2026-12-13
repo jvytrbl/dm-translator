@@ -47,10 +47,12 @@ class FeedEntry(
 class CompareBatch(val providerLabel: String, val outcomes: List<IncomingOutcome>)
 
 /**
- * Mirrors the Arabic/Chinese messages currently on screen, translating each one once.
- * Results live in a memory-only cache; one batch is in flight at a time.
+ * Mirrors the foreign-language messages currently on screen, translating each one once.
+ * Results live in a memory-only cache; one batch is in flight at a time, holding every untranslated
+ * message on screen (one request per burst). Each request also carries the few lines just before the
+ * batch as background ([FeedConfig.contextMessages]); they are never translated.
  *
- * @param translate returns null when no provider is configured.
+ * @param translate returns null when no provider is configured. Its second argument is the background lines.
  * @param compare returns null when the other provider isn't available.
  * @param details full (non-quick) translation of one message, for its slang notes; null when unavailable.
  */
@@ -58,9 +60,9 @@ class IncomingFeed(
     private val scope: CoroutineScope,
     private val config: FeedConfig,
     private val now: () -> Long,
-    private val translate: suspend (List<IncomingCandidate>) -> List<IncomingOutcome>?,
-    private val compare: suspend (List<IncomingCandidate>) -> CompareBatch?,
-    private val details: suspend (IncomingCandidate) -> List<IncomingOutcome>? = { null },
+    private val translate: suspend (List<IncomingCandidate>, List<String>) -> List<IncomingOutcome>?,
+    private val compare: suspend (List<IncomingCandidate>, List<String>) -> CompareBatch?,
+    private val details: suspend (IncomingCandidate, List<String>) -> List<IncomingOutcome>? = { _, _ -> null },
 ) {
     @Volatile
     var compareEnabled: Boolean = false
@@ -73,14 +75,19 @@ class IncomingFeed(
     private val cache = TranslationCache(config.cacheSize)
     private val inFlight = HashSet<String>()
     private var screen: List<IncomingCandidate> = emptyList()
+    private var lines: List<String> = emptyList()
     private var running = false
 
     private val _entries = MutableStateFlow<List<FeedEntry>>(emptyList())
     val entries: StateFlow<List<FeedEntry>> = _entries.asStateFlow()
 
-    /** [candidates] in screen order (top to bottom); only the newest [FeedConfig.maxEntries] are kept. */
-    fun onScreen(candidates: List<IncomingCandidate>) = synchronized(lock) {
+    /**
+     * [candidates] in screen order (top to bottom); only the newest [FeedConfig.maxEntries] are kept.
+     * [lines]: every readable line on screen in order (see InputPipeline.prepareContext), for background.
+     */
+    fun onScreen(candidates: List<IncomingCandidate>, lines: List<String> = emptyList()) = synchronized(lock) {
         screen = candidates.takeLast(config.maxEntries)
+        this.lines = lines
         publish()
         kick()
     }
@@ -95,6 +102,7 @@ class IncomingFeed(
 
     fun clearScreen() = synchronized(lock) {
         screen = emptyList()
+        lines = emptyList()
         publish()
     }
 
@@ -113,6 +121,15 @@ class IncomingFeed(
         SourceLang.AR, null -> TargetLang.GULF_ARABIC
     }
 
+    /** Lock held. Up to [FeedConfig.contextMessages] lines just before the first of [batch], none of [batch] itself. */
+    private fun contextFor(batch: List<IncomingCandidate>): List<String> {
+        if (config.contextMessages <= 0 || lines.isEmpty()) return emptyList()
+        val keys = batch.mapTo(HashSet()) { it.key }
+        val first = lines.indexOfFirst { it in keys }
+        val before = if (first >= 0) lines.subList(0, first) else lines
+        return before.filter { it !in keys }.takeLast(config.contextMessages).map { it.take(config.contextMaxChars) }
+    }
+
     private fun needsWork(c: IncomingCandidate, t: Long): Boolean = c.key !in inFlight && when (val v = cache[c.key]) {
         null -> true
         is Cached.Failed -> t - v.at >= config.failedRetryMs
@@ -121,20 +138,21 @@ class IncomingFeed(
 
     private suspend fun work() {
         while (true) {
+            var context: List<String> = emptyList()
             val batch = synchronized(lock) {
                 val t = now()
-                val pending = screen.filter { needsWork(it, t) }
-                // Newest first: the message the user is looking at comes back sooner; the rest follow together.
-                val newest = screen.lastOrNull()
-                val b = if (pending.size > 1 && newest != null && pending.last() === newest) listOf(newest) else pending
+                // Everything untranslated goes in one request: the instructions, the bulk of every
+                // request's tokens, are paid once per burst instead of once per message.
+                val b = screen.filter { needsWork(it, t) }
                 if (b.isEmpty()) running = false else b.forEach { inFlight += it.key }
+                context = contextFor(b)
                 publish()
                 b
             }
             if (batch.isEmpty()) return
             val startedAt = now()
             val outcomes = try {
-                translate(batch)
+                translate(batch, context)
             } catch (e: CancellationException) {
                 synchronized(lock) { batch.forEach { inFlight -= it.key }; running = false }
                 throw e
@@ -184,24 +202,26 @@ class IncomingFeed(
                 delay(config.failedRetryMs)
                 synchronized(lock) { kick() }
             }
-            if (ambiguous.isNotEmpty()) runCompare(ambiguous)
+            if (ambiguous.isNotEmpty()) runCompare(ambiguous, context)
             if (!progressed) return
         }
     }
 
     /** "more" tapped: fetch slang notes for one message (quick mode), keeping its translation as shown. */
     fun requestDetails(key: String) {
+        var context: List<String> = emptyList()
         val candidate = synchronized(lock) {
             val done = cache[key] as? Cached.Done ?: return
             if (done.details != DetailsState.NOT_LOADED && done.details != DetailsState.FAILED) return
             val c = screen.firstOrNull { it.key == key } ?: return
             cache[key] = done.copy(details = DetailsState.LOADING)
+            context = contextFor(listOf(c))
             publish()
             c
         }
         scope.launch {
             val out = try {
-                details(candidate)?.singleOrNull()
+                details(candidate, context)?.singleOrNull()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -218,9 +238,9 @@ class IncomingFeed(
         }
     }
 
-    private suspend fun runCompare(candidates: List<IncomingCandidate>) {
+    private suspend fun runCompare(candidates: List<IncomingCandidate>, context: List<String>) {
         val batch = try {
-            compare(candidates)
+            compare(candidates, context)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

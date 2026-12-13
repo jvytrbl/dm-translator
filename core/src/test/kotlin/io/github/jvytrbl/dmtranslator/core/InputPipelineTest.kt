@@ -64,4 +64,9 @@ class InputPipelineTest {
         assertTrue(pipeline.prepareOutgoing("a".repeat(1000)) is OutgoingInput.Ok)
         assertEquals(OutgoingInput.TooLong(1000), pipeline.prepareOutgoing("a".repeat(1001)))
     }
+
+    @Test fun `context keeps readable lines in order in any language and drops empty or symbol-only ones`() {
+        val p = InputPipeline(ValidationConfig())
+        assertEquals(listOf("I see", Fixtures.KHAYES, "Ahaaa"), p.prepareContext(listOf("I see", "", null, "9:46", Fixtures.KHAYES, "🙂", "Ahaaa")))
+    }
 }

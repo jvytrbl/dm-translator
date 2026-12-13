@@ -117,6 +117,7 @@ class TranslationService(
         candidates: List<IncomingCandidate>,
         quick: Boolean = false,
         romanize: Boolean = false,
+        context: List<String> = emptyList(),
     ): List<IncomingOutcome> {
         if (candidates.isEmpty()) return emptyList()
         val batch = candidates.takeLast(config.maxBatchSize)
@@ -136,13 +137,13 @@ class TranslationService(
             valid.forEach { (id, v) -> outcomes[id] = IncomingOutcome.Translated(candidateById.getValue(id), v) }
 
         val prompt = Prompts.incomingSystem(quick, romanize)
-        when (val first = attemptIncoming(sent, null, prompt)) {
+        when (val first = attemptIncoming(sent, null, prompt, context)) {
             is Attempt.ProviderFailed -> failAll(candidateById.keys, FailureReason.Provider(first.error))
             is Attempt.Validated -> when (val v = first.validation) {
                 is IncomingValidation.BatchRejected -> {
                     log.log(LogEvent.VALIDATION_FAILED, ids = sent.map { it.id }, reason = v.reason)
                     log.log(LogEvent.CORRECTIVE_RETRY, ids = sent.map { it.id }, reason = v.reason)
-                    retryIncoming(sent, v.reason, prompt, ::accept, ::failAll)
+                    retryIncoming(sent, v.reason, prompt, context, ::accept, ::failAll)
                 }
                 is IncomingValidation.Checked -> {
                     accept(v.valid)
@@ -151,7 +152,7 @@ class TranslationService(
                         val subset = sent.filter { it.id in v.rejected }
                         val reason = v.rejected.values.groupingBy { it }.eachCount().maxBy { it.value }.key
                         log.log(LogEvent.CORRECTIVE_RETRY, ids = subset.map { it.id }, reason = reason)
-                        retryIncoming(subset, reason, prompt, ::accept, ::failAll, previous = v.rejected)
+                        retryIncoming(subset, reason, prompt, context, ::accept, ::failAll, previous = v.rejected)
                     }
                 }
             }
@@ -165,12 +166,13 @@ class TranslationService(
         subset: List<SentMessage>,
         correction: ValidationFailure,
         prompt: String,
+        context: List<String>,
         accept: (Map<String, ValidatedIncoming>) -> Unit,
         failAll: (Collection<String>, FailureReason) -> Unit,
         previous: Map<String, ValidationFailure> = emptyMap(),
     ) {
         val ids = subset.map { it.id }
-        when (val second = attemptIncoming(subset, correction, prompt)) {
+        when (val second = attemptIncoming(subset, correction, prompt, context)) {
             is Attempt.ProviderFailed ->
                 if (previous.isEmpty()) failAll(ids, FailureReason.Provider(second.error))
                 else previous.forEach { (id, r) -> failAll(listOf(id), FailureReason.Validation(r)) }
@@ -184,8 +186,8 @@ class TranslationService(
         }
     }
 
-    private suspend fun attemptIncoming(sent: List<SentMessage>, correction: ValidationFailure?, system: String): Attempt {
-        val request = LlmRequest(system, prompts.incomingUser(sent, correction), ResponseKind.INCOMING)
+    private suspend fun attemptIncoming(sent: List<SentMessage>, correction: ValidationFailure?, system: String, context: List<String>): Attempt {
+        val request = LlmRequest(system, prompts.incomingUser(sent, correction, context), ResponseKind.INCOMING)
         return when (val r = chain.complete(request)) {
             is ChainResult.Failure -> Attempt.ProviderFailed(r.error)
             is ChainResult.Success -> Attempt.Validated(validator.validateIncoming(r.raw, sent))

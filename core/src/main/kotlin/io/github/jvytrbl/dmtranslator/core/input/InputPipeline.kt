@@ -47,6 +47,13 @@ class InputPipeline(
         return out
     }
 
+    /**
+     * Every readable line on screen, in order, sanitized like incoming text but with no language gate:
+     * background for translation. Candidates' keys match these lines exactly.
+     */
+    fun prepareContext(raw: List<String?>): List<String> =
+        raw.mapNotNull { r -> sanitizer.sanitize(r)?.text?.takeIf { t -> t.length >= 2 && t.any { it.isLetter() } } }
+
     /** Outgoing text is never truncated: cutting a reply silently would change its meaning. */
     fun prepareOutgoing(raw: String?): OutgoingInput {
         val clean = sanitizer.sanitize(raw, maxCodePoints = Int.MAX_VALUE) ?: return OutgoingInput.Empty
