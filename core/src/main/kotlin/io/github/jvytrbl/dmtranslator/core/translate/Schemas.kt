@@ -15,10 +15,16 @@ import kotlinx.serialization.json.putJsonObject
 enum class SourceLangDto {
     @SerialName("ar") AR,
     @SerialName("zh") ZH,
+    @SerialName("yue") YUE,
+    @SerialName("ko") KO,
+    @SerialName("ja") JA,
     @SerialName("other") OTHER,
 }
 
-/** No defaults anywhere: a missing field is a decode error. */
+/**
+ * Every core field is required: a missing one is a decode error. The one exception is the
+ * cosmetic [romanization], which may be missing (treated as null) so it can never sink a translation.
+ */
 @Serializable
 internal class IncomingItemDto(
     val id: String,
@@ -28,6 +34,7 @@ internal class IncomingItemDto(
     val tone: String,
     val ambiguous: Boolean,
     val alternative: String?,
+    val romanization: String? = null,
 )
 
 @Serializable
@@ -35,6 +42,12 @@ internal class IncomingResponseDto(val items: List<IncomingItemDto>)
 
 @Serializable
 internal class OutgoingResponseDto(val text: String)
+
+@Serializable
+internal class SuggestionDto(val text: String, val meaning: String)
+
+@Serializable
+internal class SuggestResponseDto(val replies: List<SuggestionDto>)
 
 internal object Schemas {
 
@@ -49,7 +62,8 @@ internal object Schemas {
     /** Lenient decoder for provider envelopes, which gain new fields over time. */
     val envelopeJson: Json = Json { ignoreUnknownKeys = true }
 
-    private val INCOMING_FIELDS = listOf("id", "source_lang", "translation", "slang_notes", "tone", "ambiguous", "alternative")
+    private val INCOMING_FIELDS = listOf("id", "source_lang", "translation", "slang_notes", "tone", "ambiguous", "alternative", "romanization")
+    private val SOURCE_LANGS = listOf("ar", "zh", "yue", "ko", "ja", "other")
 
     /** Gemini responseSchema: OpenAPI 3.0 subset (uppercase types, nullable, format enum). */
     val geminiIncoming: JsonObject = buildJsonObject {
@@ -64,13 +78,14 @@ internal object Schemas {
                         putJsonObject("source_lang") {
                             put("type", "STRING")
                             put("format", "enum")
-                            putJsonArray("enum") { add("ar"); add("zh"); add("other") }
+                            putJsonArray("enum") { SOURCE_LANGS.forEach { add(it) } }
                         }
                         putJsonObject("translation") { put("type", "STRING") }
                         putJsonObject("slang_notes") { put("type", "ARRAY"); putJsonObject("items") { put("type", "STRING") } }
                         putJsonObject("tone") { put("type", "STRING") }
                         putJsonObject("ambiguous") { put("type", "BOOLEAN") }
                         putJsonObject("alternative") { put("type", "STRING"); put("nullable", true) }
+                        putJsonObject("romanization") { put("type", "STRING"); put("nullable", true) }
                     }
                     put("required", buildJsonArray { INCOMING_FIELDS.forEach { add(it) } })
                     put("propertyOrdering", buildJsonArray { INCOMING_FIELDS.forEach { add(it) } })
@@ -96,12 +111,13 @@ internal object Schemas {
                     put("type", "object")
                     putJsonObject("properties") {
                         putJsonObject("id") { put("type", "string") }
-                        putJsonObject("source_lang") { put("type", "string"); putJsonArray("enum") { add("ar"); add("zh"); add("other") } }
+                        putJsonObject("source_lang") { put("type", "string"); putJsonArray("enum") { SOURCE_LANGS.forEach { add(it) } } }
                         putJsonObject("translation") { put("type", "string") }
                         putJsonObject("slang_notes") { put("type", "array"); putJsonObject("items") { put("type", "string") } }
                         putJsonObject("tone") { put("type", "string") }
                         putJsonObject("ambiguous") { put("type", "boolean") }
                         putJsonObject("alternative") { putJsonArray("type") { add("string"); add("null") } }
+                        putJsonObject("romanization") { putJsonArray("type") { add("string"); add("null") } }
                     }
                     put("required", buildJsonArray { INCOMING_FIELDS.forEach { add(it) } })
                     put("additionalProperties", false)
@@ -117,5 +133,56 @@ internal object Schemas {
         putJsonObject("properties") { putJsonObject("text") { put("type", "string") } }
         putJsonArray("required") { add("text") }
         put("additionalProperties", false)
+    }
+
+    val geminiSuggest: JsonObject = buildJsonObject {
+        put("type", "OBJECT")
+        putJsonObject("properties") {
+            putJsonObject("replies") {
+                put("type", "ARRAY")
+                putJsonObject("items") {
+                    put("type", "OBJECT")
+                    putJsonObject("properties") {
+                        putJsonObject("text") { put("type", "STRING") }
+                        putJsonObject("meaning") { put("type", "STRING") }
+                    }
+                    putJsonArray("required") { add("text"); add("meaning") }
+                    putJsonArray("propertyOrdering") { add("text"); add("meaning") }
+                }
+            }
+        }
+        putJsonArray("required") { add("replies") }
+    }
+
+    val groqSuggest: JsonObject = buildJsonObject {
+        put("type", "object")
+        putJsonObject("properties") {
+            putJsonObject("replies") {
+                put("type", "array")
+                putJsonObject("items") {
+                    put("type", "object")
+                    putJsonObject("properties") {
+                        putJsonObject("text") { put("type", "string") }
+                        putJsonObject("meaning") { put("type", "string") }
+                    }
+                    putJsonArray("required") { add("text"); add("meaning") }
+                    put("additionalProperties", false)
+                }
+            }
+        }
+        putJsonArray("required") { add("replies") }
+        put("additionalProperties", false)
+    }
+
+    fun gemini(kind: ResponseKind): JsonObject = when (kind) {
+        ResponseKind.INCOMING -> geminiIncoming
+        ResponseKind.OUTGOING -> geminiOutgoing
+        ResponseKind.SUGGEST -> geminiSuggest
+    }
+
+    fun groq(kind: ResponseKind): Pair<String, JsonObject> = when (kind) {
+        ResponseKind.INCOMING -> "incoming_translation" to groqIncoming
+        ResponseKind.OUTGOING -> "outgoing_translation" to groqOutgoing
+        ResponseKind.SUGGEST -> "reply_suggestions" to groqSuggest
     }
 }

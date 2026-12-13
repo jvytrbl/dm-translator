@@ -21,6 +21,17 @@ class PromptBuilder {
         return sb.toString()
     }
 
+    /** The friend's recent messages as data, oldest first; ids are positional and carry no meaning. */
+    fun suggestUser(recent: List<String>, target: TargetLang, correction: ValidationFailure? = null): String {
+        val payload = recent.mapIndexed { i, t -> PromptMessage("f${i + 1}", neutralizeTags(t)) }
+        val array = json.encodeToString(ListSerializer(PromptMessage.serializer()), payload)
+        val sb = StringBuilder()
+            .append("Suggest replies to the last message in the block below.\n")
+            .append("<messages>\n").append(array).append("\n</messages>")
+        correction?.let { sb.append("\n\n").append(Prompts.suggestCorrection(it.toCorrection(), target)) }
+        return sb.toString()
+    }
+
     fun outgoingUser(text: String, target: TargetLang = TargetLang.GULF_ARABIC, correction: ValidationFailure? = null): String {
         val sb = StringBuilder()
             .append("<message>\n").append(neutralizeTags(text)).append("\n</message>")

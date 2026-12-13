@@ -13,6 +13,9 @@ import io.github.jvytrbl.dmtranslator.core.translate.RequestGate
 import io.github.jvytrbl.dmtranslator.core.translate.TranslationProvider
 import io.github.jvytrbl.dmtranslator.core.translate.TranslationService
 import io.github.jvytrbl.dmtranslator.core.translate.UsageSink
+import io.github.jvytrbl.dmtranslator.core.usage.Budget
+import io.github.jvytrbl.dmtranslator.core.usage.BudgetState
+import io.github.jvytrbl.dmtranslator.core.usage.DayUsage
 import io.github.jvytrbl.dmtranslator.log.AndroidDiagnosticsLog
 import io.github.jvytrbl.dmtranslator.security.KeystoreCipher
 import io.github.jvytrbl.dmtranslator.settings.AppSettings
@@ -21,7 +24,11 @@ import io.github.jvytrbl.dmtranslator.settings.UsageRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 class DmTranslatorApp : Application() {
     lateinit var container: AppContainer
@@ -45,6 +52,17 @@ class AppContainer(app: Application) {
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val usageSink = UsageSink { id, tokens -> io.launch { usage.record(id, tokens) } }
 
+    /** Today's usage against the daily limit, for the panel and the main page. */
+    val budget: Flow<BudgetState> = combine(settings.settings, usage.days) { s, days -> budgetState(s, days) }
+
+    private fun budgetState(s: AppSettings, days: List<DayUsage>): BudgetState {
+        val today = LocalDate.now().toString()
+        val used = days.filter { it.day == today }.sumOf { it.total }
+        return Budget.state(used, s.dailyTokenLimit, overriddenToday = s.budgetOverrideDay == today)
+    }
+
+    private val budgetAllows: suspend () -> Boolean = { budgetState(settings.current(), usage.days.first()).allowsRequests }
+
     val connectionTester = ConnectionTester(validationConfig, requestConfig, gate, log)
 
     suspend fun provider(id: ProviderId, current: AppSettings? = null): TranslationProvider? {
@@ -62,7 +80,7 @@ class AppContainer(app: Application) {
         val primary = provider(s.primary, s) ?: return null
         val other = if (s.primary == ProviderId.GEMINI) ProviderId.GROQ else ProviderId.GEMINI
         val fallback = provider(other, s)
-        return TranslationService(ProviderChain(primary, fallback, gate, requestConfig, log), validationConfig, log)
+        return TranslationService(ProviderChain(primary, fallback, gate, requestConfig, log, budgetAllows = budgetAllows), validationConfig, log)
     }
 
     /** The non-primary provider on its own (no fallback), for the optional side-by-side check. */
@@ -70,6 +88,6 @@ class AppContainer(app: Application) {
         val s = settings.current()
         val other = if (s.primary == ProviderId.GEMINI) ProviderId.GROQ else ProviderId.GEMINI
         val provider = provider(other, s) ?: return null
-        return other to TranslationService(ProviderChain(provider, null, gate, requestConfig, log), validationConfig, log)
+        return other to TranslationService(ProviderChain(provider, null, gate, requestConfig, log, budgetAllows = budgetAllows), validationConfig, log)
     }
 }

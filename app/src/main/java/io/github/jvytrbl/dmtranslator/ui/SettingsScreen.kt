@@ -62,6 +62,7 @@ fun SettingsScreen(vm: SettingsViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val test by vm.test.collectAsStateWithLifecycle()
     val usage by vm.usage.collectAsStateWithLifecycle()
+    val budget by vm.budget.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
@@ -85,7 +86,7 @@ fun SettingsScreen(vm: SettingsViewModel) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            UsageCard(usage, onReset = vm::clearUsage)
+            UsageCard(usage, budget, s.dailyTokenLimit, vm)
             SetupSection(s)
             KeyCard(ProviderId.GEMINI, s.hasGeminiKey, required = true, vm)
             KeyCard(ProviderId.GROQ, s.hasGroqKey, required = false, vm)
@@ -246,6 +247,18 @@ private fun BehaviourCard(s: AppSettings, vm: SettingsViewModel) {
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                Text("Show pronunciation", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Learning mode: under each message, how to say it in simple letters (e.g. \"wǒ chī fàn\", \"as7a bil3ada\"). " +
+                        "Turn off to save some tokens.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(checked = s.pronunciation, onCheckedChange = vm::setPronunciation)
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 Text("Quick mode", style = MaterialTheme.typography.labelLarge)
                 Text(
                     "Friends' messages are translated without slang notes, which is faster. Tap \"more\" on the bar to get the notes for one message.",
@@ -317,6 +330,7 @@ private fun ProviderError.describe(): String = when (this) {
     ProviderError.MALFORMED_ENVELOPE -> "unexpected response format"
     ProviderError.NOT_CONFIGURED -> "key or model ID missing"
     ProviderError.UNEXPECTED -> "unexpected error in the app"
+    ProviderError.BUDGET_REACHED -> "today's token budget is used up"
 }
 
 private fun FailureReason.describe(): String = when (this) {

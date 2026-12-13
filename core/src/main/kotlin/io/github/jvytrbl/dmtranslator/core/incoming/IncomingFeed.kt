@@ -98,9 +98,20 @@ class IncomingFeed(
         publish()
     }
 
+    /** Messages on screen up to and including [key] (all of them if not found), oldest first: context for suggestions. */
+    fun contextUpTo(key: String?): List<IncomingCandidate> = synchronized(lock) {
+        val idx = screen.indexOfLast { it.key == key }
+        if (idx < 0) screen.toList() else screen.subList(0, idx + 1).toList()
+    }
+
     /** Reply in the language of the newest message on screen; Gulf Arabic when there is none. */
-    fun suggestedReplyTarget(): TargetLang =
-        if (_entries.value.lastOrNull()?.source == SourceLang.ZH) TargetLang.MANDARIN else TargetLang.GULF_ARABIC
+    fun suggestedReplyTarget(): TargetLang = when (_entries.value.lastOrNull()?.source) {
+        SourceLang.ZH -> TargetLang.MANDARIN
+        SourceLang.YUE -> TargetLang.CANTONESE
+        SourceLang.KO -> TargetLang.KOREAN
+        SourceLang.JA -> TargetLang.JAPANESE
+        SourceLang.AR, null -> TargetLang.GULF_ARABIC
+    }
 
     private fun needsWork(c: IncomingCandidate, t: Long): Boolean = c.key !in inFlight && when (val v = cache[c.key]) {
         null -> true

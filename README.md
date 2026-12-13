@@ -1,13 +1,16 @@
 # DM Translator
 
 A personal Android app (sideloaded, not on the Play Store) that helps with Instagram DMs in
-Gulf/Saudi Arabic and Simplified Chinese:
+Gulf/Saudi Arabic, Chinese (Mandarin and Cantonese), Korean and Japanese:
 
-- **Friends' messages → English.** A small card in an Instagram chat shows each Arabic or Chinese
-  message (grey bubble) with its English (blue bubble), tone, an amber "unclear" tag when the
-  meaning is unsure, and slang notes on tap.
-- **Your reply → Gulf Arabic / 中文.** Type in English, tap **Translate** on the card, check
-  "This says: …", tap **Use it**. Your draft is replaced; **you** press Send.
+- **Friends' messages → English.** A small card in an Instagram chat shows each Arabic (Gulf),
+  Chinese (Mandarin or Cantonese), Korean or Japanese message (grey bubble) with its English (blue
+  bubble), how to pronounce it, tone, an amber "unclear" tag when the meaning is unsure, and slang
+  notes on tap.
+- **Your reply → Gulf Arabic / 中文 / 粵語 / 한국어 / 日本語.** Type in English, tap **Translate** on
+  the card, check "This says: …", tap **Use it**. Your draft is replaced; **you** press Send.
+- **Reply ideas.** Tap **Suggest** for 3 short replies in their language, each with its English
+  meaning. **Use** puts one into an empty message box; **you** press Send.
 
 Translations come from Google Gemini (default) or Groq, using your own API keys.
 
@@ -55,15 +58,18 @@ The app's Setup section shows a ✓ for each step.
 | Swipe the bubbles left / right | Newer / older message (last 10); dots show where you are. A new message jumps back to the newest |
 | Tap the bubbles | Slang notes for this message (fetched on tap in quick mode) |
 | `unclear · or "…"` | The meaning is unclear; this is the other possible reading |
-| Translate | Translate the reply you typed in Instagram's message box |
+| Translate | Translate the reply you typed in Instagram's message box; tap a language to switch |
+| Suggest | 3 reply ideas for the message on the card (one extra request) |
 | ⋯ | Pause, Hide (shrink to a 文 bubble; tap it to bring the card back), Reset spot, Settings |
 | Grey line at the top | Drag the card anywhere; it remembers the spot. The 文 bubble can be dragged too |
 
 The main page starts with a **Usage** card: today's requests and tokens per provider (sent,
-answers, thinking) and the last 7 days. These are counts only, taken from what each provider
-reports; no message text is stored.
+answers, thinking), the last 7 days, and the **daily budget** (50k / 100k / 200k / 500k / off;
+200k by default). The card warns at 80%; at 100% translating pauses until midnight, with a
+"Keep going today" button. These are counts only, taken from what each provider reports; no
+message text is stored.
 
-Settings: primary provider, model IDs, Gemini thinking level, Groq thinking level (low by default), Arabizi detection, "Check my
+Settings: primary provider, model IDs, Gemini thinking level, Groq thinking level (low by default), show pronunciation, Arabizi detection, "Check my
 replies" (back-translation), second opinion on unclear messages, quick mode.
 
 The **→ Gulf Arabic / → 中文** entries also appear in the text-selection menu of apps that allow it

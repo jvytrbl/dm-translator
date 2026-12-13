@@ -6,7 +6,7 @@ import kotlinx.serialization.json.longOrNull
 
 enum class ProviderId { GEMINI, GROQ }
 
-enum class ResponseKind { INCOMING, OUTGOING }
+enum class ResponseKind { INCOMING, OUTGOING, SUGGEST }
 
 enum class ThinkingLevel { OFF, MINIMAL, LOW, MEDIUM, HIGH }
 
@@ -32,6 +32,8 @@ internal fun JsonObject.long(name: String): Long? = (this[name] as? JsonPrimitiv
 enum class ProviderError {
     RATE_LIMITED, SERVER, AUTH, BAD_REQUEST, NOT_FOUND, NETWORK, TIMEOUT,
     EMPTY_RESPONSE, BLOCKED, MALFORMED_ENVELOPE, NOT_CONFIGURED,
+    /** The daily token budget is used up; no request was sent. */
+    BUDGET_REACHED,
     /** Something failed inside the app itself; never shown with details. */
     UNEXPECTED,
 }

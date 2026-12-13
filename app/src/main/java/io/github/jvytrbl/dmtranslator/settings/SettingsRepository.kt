@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.jvytrbl.dmtranslator.core.config.BudgetConfig
 import io.github.jvytrbl.dmtranslator.core.translate.GeminiProvider
 import io.github.jvytrbl.dmtranslator.core.translate.GroqEffort
 import io.github.jvytrbl.dmtranslator.core.translate.GroqProvider
@@ -32,6 +34,12 @@ data class AppSettings(
     val backTranslationEnabled: Boolean = true,
     val compareEnabled: Boolean = false,
     val quickMode: Boolean = true,
+    /** Learning mode: show how to pronounce the friend's message. */
+    val pronunciation: Boolean = true,
+    /** Daily token limit; 0 = no limit. */
+    val dailyTokenLimit: Long = BudgetConfig().defaultDailyTokens,
+    /** ISO date on which the user chose to keep going past the limit. */
+    val budgetOverrideDay: String? = null,
     val hasGeminiKey: Boolean = false,
     val hasGroqKey: Boolean = false,
     /** Where the user dragged the panel, as fractions of the screen (0..1); null = default spot. */
@@ -60,6 +68,9 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
             backTranslationEnabled = p[BACK_TRANSLATION] ?: true,
             compareEnabled = p[COMPARE] ?: false,
             quickMode = p[QUICK] ?: true,
+            pronunciation = p[PRONUNCIATION] ?: true,
+            dailyTokenLimit = p[DAILY_LIMIT]?.takeIf { it >= 0 } ?: BudgetConfig().defaultDailyTokens,
+            budgetOverrideDay = p[BUDGET_OVERRIDE],
             hasGeminiKey = p[GEMINI_KEY] != null,
             hasGroqKey = p[GROQ_KEY] != null,
             cardPos = pos(p[CARD_X], p[CARD_Y]),
@@ -114,6 +125,12 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
 
     suspend fun setQuickMode(enabled: Boolean) = store.edit { it[QUICK] = enabled }
 
+    suspend fun setPronunciation(enabled: Boolean) = store.edit { it[PRONUNCIATION] = enabled }
+
+    suspend fun setDailyTokenLimit(limit: Long) = store.edit { it[DAILY_LIMIT] = limit.coerceAtLeast(0) }
+
+    suspend fun setBudgetOverride(day: String) = store.edit { it[BUDGET_OVERRIDE] = day }
+
     suspend fun setPanelPos(bubble: Boolean, pos: PanelPos) = store.edit {
         it[if (bubble) BUBBLE_X else CARD_X] = pos.x.coerceIn(0f, 1f)
         it[if (bubble) BUBBLE_Y else CARD_Y] = pos.y.coerceIn(0f, 1f)
@@ -141,6 +158,9 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
         val BACK_TRANSLATION = booleanPreferencesKey("back_translation_enabled")
         val COMPARE = booleanPreferencesKey("compare_enabled")
         val QUICK = booleanPreferencesKey("quick_mode")
+        val PRONUNCIATION = booleanPreferencesKey("pronunciation")
+        val DAILY_LIMIT = longPreferencesKey("daily_token_limit")
+        val BUDGET_OVERRIDE = stringPreferencesKey("budget_override_day")
         val CARD_X = floatPreferencesKey("panel_card_x")
         val CARD_Y = floatPreferencesKey("panel_card_y")
         val BUBBLE_X = floatPreferencesKey("panel_bubble_x")

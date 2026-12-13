@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">DM Translator</string>
     <string name="a11y_service_label">DM Translator</string>
-    <string name="a11y_service_description">Reads message text in Instagram only, to translate Arabic and Chinese messages in a floating panel. It changes your message box only when you tap Use it on a translation, and it never sends, taps or takes screenshots. It does nothing in other apps.</string>
+    <string name="a11y_service_description">Reads message text in Instagram only, to translate Arabic, Chinese, Korean and Japanese messages in a floating panel. It changes your message box only when you tap Use it on a translation or reply idea, and it never sends, taps or takes screenshots. It does nothing in other apps.</string>
     <string name="process_to_gulf_arabic">→ Gulf Arabic</string>
     <string name="process_to_chinese">→ 中文</string>
 </resources>

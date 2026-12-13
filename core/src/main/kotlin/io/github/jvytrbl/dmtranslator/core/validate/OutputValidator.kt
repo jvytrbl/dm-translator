@@ -8,6 +8,7 @@ import io.github.jvytrbl.dmtranslator.core.detect.SourceLang
 import io.github.jvytrbl.dmtranslator.core.translate.IncomingResponseDto
 import io.github.jvytrbl.dmtranslator.core.translate.OutgoingResponseDto
 import io.github.jvytrbl.dmtranslator.core.translate.Schemas
+import io.github.jvytrbl.dmtranslator.core.translate.SuggestResponseDto
 import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
 import kotlinx.serialization.SerializationException
 
@@ -30,15 +31,31 @@ class ValidatedIncoming internal constructor(
     val tone: String?,
     val alternative: String?,
     val flags: Set<SoftFlag>,
+    /** How to pronounce the original, in Latin letters; null when not requested or not valid. */
+    val romanization: String? = null,
 ) {
     val ambiguous: Boolean get() = alternative != null
 
-    override fun toString(): String = "ValidatedIncoming(id=$id, notes=${slangNotes.size}, tone=${tone != null}, ambiguous=$ambiguous, flags=$flags)"
+    override fun toString(): String =
+        "ValidatedIncoming(id=$id, notes=${slangNotes.size}, tone=${tone != null}, ambiguous=$ambiguous, romanized=${romanization != null}, flags=$flags)"
 }
 
 /** Both inputs are validated, so the combination is too: the quick translation plus the detailed notes. */
 internal fun ValidatedIncoming.withNotesFrom(details: ValidatedIncoming): ValidatedIncoming =
-    ValidatedIncoming(id, translation, details.slangNotes, tone, alternative, flags)
+    ValidatedIncoming(id, translation, details.slangNotes, tone, alternative, flags, romanization ?: details.romanization)
+
+/** One suggested reply: [text] in the target language, [meaning] in English. Only [OutputValidator] builds these. */
+class ValidatedSuggestion internal constructor(val text: String, val meaning: String) {
+    override fun toString(): String = "ValidatedSuggestion(len=${text.length}, meaningLen=${meaning.length})"
+}
+
+sealed interface SuggestValidation {
+    class Valid internal constructor(val replies: List<ValidatedSuggestion>) : SuggestValidation {
+        override fun toString(): String = "Valid(${replies.size})"
+    }
+
+    data class Rejected(val reason: ValidationFailure) : SuggestValidation
+}
 
 /** Only [OutputValidator] can construct this. */
 class ValidatedOutgoing internal constructor(val text: String, val flags: Set<SoftFlag>) {
@@ -96,7 +113,12 @@ class OutputValidator(private val config: ValidationConfig) {
                 rejected[item.id] = failure
                 continue
             }
-            val direction = if (source.source == SourceLang.ZH) Direction.ZH_TO_EN else Direction.AR_TO_EN
+            val direction = when (source.source) {
+                SourceLang.AR -> Direction.AR_TO_EN
+                SourceLang.ZH, SourceLang.YUE -> Direction.ZH_TO_EN
+                SourceLang.KO -> Direction.KO_TO_EN
+                SourceLang.JA -> Direction.JA_TO_EN
+            }
             val flags = buildSet {
                 if (!lengthRatioOk(source.text, translation, direction)) add(SoftFlag.LENGTH_RATIO)
                 if (!looksEnglish(translation)) add(SoftFlag.NOT_LIKELY_ENGLISH)
@@ -108,6 +130,7 @@ class OutputValidator(private val config: ValidationConfig) {
                 tone = cleanTone(item.tone),
                 alternative = if (item.ambiguous) cleanAlternative(item.alternative) else null,
                 flags = flags,
+                romanization = cleanRomanization(item.romanization),
             )
         }
         return IncomingValidation.Checked(valid, rejected)
@@ -123,21 +146,61 @@ class OutputValidator(private val config: ValidationConfig) {
         }
         val text = stripFiller(dto.text)
         if (text.isBlank()) return OutgoingValidation.Rejected(ValidationFailure.BLANK_TRANSLATION)
-        val (script, direction) = when (target) {
-            TargetLang.GULF_ARABIC -> Script.ARABIC to Direction.EN_TO_AR
-            TargetLang.MANDARIN -> Script.CJK to Direction.EN_TO_ZH
-        }
-        if (!meetsScript(text, script)) return OutgoingValidation.Rejected(ValidationFailure.WRONG_SCRIPT)
-        val flags = if (lengthRatioOk(sourceText, text, direction)) emptySet() else setOf(SoftFlag.LENGTH_RATIO)
+        if (!meetsScript(text, target.scripts())) return OutgoingValidation.Rejected(ValidationFailure.WRONG_SCRIPT)
+        val flags = if (lengthRatioOk(sourceText, text, target.direction())) emptySet() else setOf(SoftFlag.LENGTH_RATIO)
         return OutgoingValidation.Valid(ValidatedOutgoing(text, flags))
+    }
+
+    /** Keeps each reply only if it is in the target script, has an English meaning, and has no links. */
+    fun validateSuggestions(raw: String, target: TargetLang): SuggestValidation {
+        val dto = try {
+            Schemas.strictJson.decodeFromString(SuggestResponseDto.serializer(), unwrapFence(raw))
+        } catch (_: SerializationException) {
+            return SuggestValidation.Rejected(ValidationFailure.MALFORMED_JSON)
+        } catch (_: IllegalArgumentException) {
+            return SuggestValidation.Rejected(ValidationFailure.MALFORMED_JSON)
+        }
+        val replies = dto.replies.map { stripFiller(it.text) to stripFiller(it.meaning) }
+        if (replies.none { (text, meaning) -> text.isNotBlank() && meaning.isNotBlank() }) {
+            return SuggestValidation.Rejected(ValidationFailure.BLANK_TRANSLATION)
+        }
+        val valid = replies.asSequence()
+            .filter { (text, meaning) ->
+                text.isNotBlank() && meaning.isNotBlank() &&
+                    text.codePointCount(0, text.length) <= config.maxSuggestionChars &&
+                    meaning.length <= config.maxSuggestionMeaningChars &&
+                    !LINK.containsMatchIn(text) && !LINK.containsMatchIn(meaning) &&
+                    meetsScript(text, target.scripts()) && meetsScript(meaning, setOf(Script.LATIN))
+            }
+            .distinctBy { it.first }
+            .take(config.suggestionCount)
+            .map { (text, meaning) -> ValidatedSuggestion(text, meaning) }
+            .toList()
+        return if (valid.isEmpty()) SuggestValidation.Rejected(ValidationFailure.WRONG_SCRIPT) else SuggestValidation.Valid(valid)
+    }
+
+    private fun TargetLang.scripts(): Set<Script> = when (this) {
+        TargetLang.GULF_ARABIC -> setOf(Script.ARABIC)
+        TargetLang.MANDARIN, TargetLang.CANTONESE -> setOf(Script.CJK)
+        TargetLang.KOREAN -> setOf(Script.HANGUL)
+        TargetLang.JAPANESE -> setOf(Script.CJK, Script.KANA)
+    }
+
+    private fun TargetLang.direction(): Direction = when (this) {
+        TargetLang.GULF_ARABIC -> Direction.EN_TO_AR
+        TargetLang.MANDARIN, TargetLang.CANTONESE -> Direction.EN_TO_ZH
+        TargetLang.KOREAN -> Direction.EN_TO_KO
+        TargetLang.JAPANESE -> Direction.EN_TO_JA
     }
 
     // --- rules ---
 
-    private fun meetsScript(text: String, script: Script): Boolean {
+    private fun meetsScript(text: String, script: Script): Boolean = meetsScript(text, setOf(script))
+
+    private fun meetsScript(text: String, scripts: Set<Script>): Boolean {
         val counts = Scripts.count(text)
         if (counts.letters == 0) return false
-        return counts.share(script) >= config.scriptRatioThreshold
+        return counts.share(scripts) >= config.scriptRatioThreshold
     }
 
     private fun lengthRatioOk(source: String, translation: String, direction: Direction): Boolean {
@@ -171,7 +234,13 @@ class OutputValidator(private val config: ValidationConfig) {
         return a.takeIf { it.isNotBlank() && meetsScript(it, Script.LATIN) }
     }
 
+    private fun cleanRomanization(text: String?): String? {
+        val r = text?.let(::stripFiller) ?: return null
+        return r.takeIf { it.isNotBlank() && it.length <= config.maxRomanizationChars && meetsScript(it, Script.LATIN) }
+    }
+
     private companion object {
+        val LINK = Regex("(?i)https?://|www\\.|\\b[a-z0-9-]+\\.(com|net|org|io|me|ly|gg)\\b")
         val WORD = Regex("[\\p{L}']+")
         val TONE = Regex("^[a-z]+(-[a-z]+)?$")
         val FENCE = Regex("^```[a-zA-Z]*\\s*([\\s\\S]*?)\\s*```$")

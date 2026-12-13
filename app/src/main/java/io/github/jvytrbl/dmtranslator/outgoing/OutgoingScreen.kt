@@ -72,7 +72,7 @@ fun OutgoingScreen(
                 Modifier.padding(20.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(if (target == TargetLang.GULF_ARABIC) "→ Gulf Arabic" else "→ 中文", style = MaterialTheme.typography.titleMedium)
+                Text("→ " + target.label(), style = MaterialTheme.typography.titleMedium)
                 when (val s = state) {
                     OutgoingUiState.Working -> Working("Translating…")
                     is OutgoingUiState.Error -> ErrorBody(s, onCancel, onOpenSettings)
@@ -168,7 +168,17 @@ private fun OutgoingUiState.Error.message(): String = when (error) {
     OutgoingError.SERVER -> "The translation service had a problem. Try again shortly."
     OutgoingError.BLOCKED -> "The translation service refused this text."
     OutgoingError.UNRELIABLE -> "Couldn't get a reliable translation, so nothing is shown."
+    OutgoingError.BUDGET -> "Today's token budget is used up. Raise it or keep going today on the main page of DM Translator."
     OutgoingError.OTHER -> "Something went wrong with the translation request. Try again, or run Test connection in settings."
+}
+
+/** Short name of a reply language, as shown on buttons. */
+internal fun TargetLang.label(): String = when (this) {
+    TargetLang.GULF_ARABIC -> "Gulf Arabic"
+    TargetLang.MANDARIN -> "中文"
+    TargetLang.CANTONESE -> "粵語"
+    TargetLang.KOREAN -> "한국어"
+    TargetLang.JAPANESE -> "日本語"
 }
 
 internal fun seconds(ms: Long): String = "%.1f s".format(java.util.Locale.US, ms / 1000.0)

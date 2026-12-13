@@ -1,10 +1,12 @@
 package io.github.jvytrbl.dmtranslator.incoming
 
 import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
+import io.github.jvytrbl.dmtranslator.core.validate.ValidatedSuggestion
+import io.github.jvytrbl.dmtranslator.outgoing.OutgoingError
 import io.github.jvytrbl.dmtranslator.outgoing.OutgoingUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 
-enum class Notice { NO_DRAFT, REPLACED, COPIED, DRAFT_CHANGED }
+enum class Notice { NO_DRAFT, REPLACED, COPIED, DRAFT_CHANGED, INSERTED, BOX_NOT_EMPTY }
 
 sealed interface ReplyState {
     data object Idle : ReplyState
@@ -14,6 +16,20 @@ sealed interface ReplyState {
     class Active(val target: TargetLang, val draft: String, val ui: OutgoingUiState) : ReplyState {
         override fun toString(): String = "Active($target, len=${draft.length}, $ui)"
     }
+
+    /** Reply ideas for the message with [forKey] (the one on the card when Suggest was tapped). */
+    class Suggest(val target: TargetLang, val forKey: String?, val ui: SuggestUi) : ReplyState {
+        override fun toString(): String = "Suggest($target, $ui)"
+    }
+}
+
+sealed interface SuggestUi {
+    data object Working : SuggestUi
+    class Ready(val replies: List<ValidatedSuggestion>) : SuggestUi {
+        override fun toString(): String = "Ready(${replies.size})"
+    }
+    data class Error(val error: OutgoingError) : SuggestUi
+    data object NoContext : SuggestUi
 }
 
 /** Panel UI state. Memory only. */
@@ -30,7 +46,11 @@ interface PanelActions {
     fun togglePause()
     fun toggleCollapse()
     fun translateReply()
-    fun switchReplyTarget()
+    fun switchReplyTarget(target: TargetLang)
+    fun suggestReplies(key: String?)
+    fun switchSuggestTarget(target: TargetLang)
+    fun useSuggestion(index: Int)
+    fun keepGoingToday()
     fun useReply()
     fun closeReply()
     fun openSettings()

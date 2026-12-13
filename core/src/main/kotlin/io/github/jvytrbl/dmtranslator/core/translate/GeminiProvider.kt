@@ -42,7 +42,7 @@ class GeminiProvider(
             }
             putJsonObject("generationConfig") {
                 put("responseMimeType", "application/json")
-                put("responseSchema", if (request.kind == ResponseKind.INCOMING) Schemas.geminiIncoming else Schemas.geminiOutgoing)
+                put("responseSchema", Schemas.gemini(request.kind))
                 if (thinkingLevel != ThinkingLevel.OFF) putJsonObject("thinkingConfig") { put("thinkingLevel", thinkingLevel.name) }
             }
         }

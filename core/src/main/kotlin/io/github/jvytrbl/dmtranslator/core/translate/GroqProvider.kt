@@ -30,7 +30,7 @@ class GroqProvider(
 
     override suspend fun complete(request: LlmRequest): ProviderResult {
         if (apiKey.isBlank() || !ModelIds.isValid(id, model)) return ProviderResult.Failure(ProviderError.NOT_CONFIGURED)
-        val incoming = request.kind == ResponseKind.INCOMING
+        val (schemaName, schema) = Schemas.groq(request.kind)
         val body = buildJsonObject {
             put("model", model)
             // Only the gpt-oss models accept low/medium/high; other models reject unsupported values.
@@ -42,8 +42,8 @@ class GroqProvider(
             putJsonObject("response_format") {
                 put("type", "json_schema")
                 putJsonObject("json_schema") {
-                    put("name", if (incoming) "incoming_translation" else "outgoing_translation")
-                    put("schema", if (incoming) Schemas.groqIncoming else Schemas.groqOutgoing)
+                    put("name", schemaName)
+                    put("schema", schema)
                     put("strict", false)
                 }
             }

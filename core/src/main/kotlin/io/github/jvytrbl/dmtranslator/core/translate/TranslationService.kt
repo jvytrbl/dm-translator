@@ -10,8 +10,10 @@ import io.github.jvytrbl.dmtranslator.core.validate.IncomingValidation
 import io.github.jvytrbl.dmtranslator.core.validate.OutgoingValidation
 import io.github.jvytrbl.dmtranslator.core.validate.OutputValidator
 import io.github.jvytrbl.dmtranslator.core.validate.SentMessage
+import io.github.jvytrbl.dmtranslator.core.validate.SuggestValidation
 import io.github.jvytrbl.dmtranslator.core.validate.ValidatedIncoming
 import io.github.jvytrbl.dmtranslator.core.validate.ValidatedOutgoing
+import io.github.jvytrbl.dmtranslator.core.validate.ValidatedSuggestion
 import io.github.jvytrbl.dmtranslator.core.validate.ValidationFailure
 
 sealed interface FailureReason {
@@ -48,6 +50,17 @@ sealed interface OutgoingOutcome {
         data object Empty : InputRejected
         data class TooLong(val maxChars: Int) : InputRejected
     }
+}
+
+sealed interface SuggestOutcome {
+    class Suggested(val replies: List<ValidatedSuggestion>) : SuggestOutcome {
+        override fun toString(): String = "Suggested(${replies.size})"
+    }
+
+    data class Failed(val reason: FailureReason) : SuggestOutcome
+
+    /** No friend message to reply to. */
+    data object NoContext : SuggestOutcome
 }
 
 /**
@@ -96,8 +109,15 @@ class TranslationService(
         data class Validated(val validation: IncomingValidation) : Attempt
     }
 
-    /** [quick]: ask for no slang notes (shorter answer, faster); see [Prompts.incomingSystem]. */
-    suspend fun translateIncoming(candidates: List<IncomingCandidate>, quick: Boolean = false): List<IncomingOutcome> {
+    /**
+     * [quick]: ask for no slang notes (shorter answer, faster). [romanize]: ask for pronunciation of the original.
+     * See [Prompts.incomingSystem].
+     */
+    suspend fun translateIncoming(
+        candidates: List<IncomingCandidate>,
+        quick: Boolean = false,
+        romanize: Boolean = false,
+    ): List<IncomingOutcome> {
         if (candidates.isEmpty()) return emptyList()
         val batch = candidates.takeLast(config.maxBatchSize)
         val skipped = candidates.dropLast(batch.size)
@@ -115,13 +135,14 @@ class TranslationService(
         fun accept(valid: Map<String, ValidatedIncoming>) =
             valid.forEach { (id, v) -> outcomes[id] = IncomingOutcome.Translated(candidateById.getValue(id), v) }
 
-        when (val first = attemptIncoming(sent, null, quick)) {
+        val prompt = Prompts.incomingSystem(quick, romanize)
+        when (val first = attemptIncoming(sent, null, prompt)) {
             is Attempt.ProviderFailed -> failAll(candidateById.keys, FailureReason.Provider(first.error))
             is Attempt.Validated -> when (val v = first.validation) {
                 is IncomingValidation.BatchRejected -> {
                     log.log(LogEvent.VALIDATION_FAILED, ids = sent.map { it.id }, reason = v.reason)
                     log.log(LogEvent.CORRECTIVE_RETRY, ids = sent.map { it.id }, reason = v.reason)
-                    retryIncoming(sent, v.reason, quick, ::accept, ::failAll)
+                    retryIncoming(sent, v.reason, prompt, ::accept, ::failAll)
                 }
                 is IncomingValidation.Checked -> {
                     accept(v.valid)
@@ -130,7 +151,7 @@ class TranslationService(
                         val subset = sent.filter { it.id in v.rejected }
                         val reason = v.rejected.values.groupingBy { it }.eachCount().maxBy { it.value }.key
                         log.log(LogEvent.CORRECTIVE_RETRY, ids = subset.map { it.id }, reason = reason)
-                        retryIncoming(subset, reason, quick, ::accept, ::failAll, previous = v.rejected)
+                        retryIncoming(subset, reason, prompt, ::accept, ::failAll, previous = v.rejected)
                     }
                 }
             }
@@ -143,13 +164,13 @@ class TranslationService(
     private suspend fun retryIncoming(
         subset: List<SentMessage>,
         correction: ValidationFailure,
-        quick: Boolean,
+        prompt: String,
         accept: (Map<String, ValidatedIncoming>) -> Unit,
         failAll: (Collection<String>, FailureReason) -> Unit,
         previous: Map<String, ValidationFailure> = emptyMap(),
     ) {
         val ids = subset.map { it.id }
-        when (val second = attemptIncoming(subset, correction, quick)) {
+        when (val second = attemptIncoming(subset, correction, prompt)) {
             is Attempt.ProviderFailed ->
                 if (previous.isEmpty()) failAll(ids, FailureReason.Provider(second.error))
                 else previous.forEach { (id, r) -> failAll(listOf(id), FailureReason.Validation(r)) }
@@ -163,8 +184,8 @@ class TranslationService(
         }
     }
 
-    private suspend fun attemptIncoming(sent: List<SentMessage>, correction: ValidationFailure?, quick: Boolean): Attempt {
-        val request = LlmRequest(Prompts.incomingSystem(quick), prompts.incomingUser(sent, correction), ResponseKind.INCOMING)
+    private suspend fun attemptIncoming(sent: List<SentMessage>, correction: ValidationFailure?, system: String): Attempt {
+        val request = LlmRequest(system, prompts.incomingUser(sent, correction), ResponseKind.INCOMING)
         return when (val r = chain.complete(request)) {
             is ChainResult.Failure -> Attempt.ProviderFailed(r.error)
             is ChainResult.Success -> Attempt.Validated(validator.validateIncoming(r.raw, sent))
@@ -193,6 +214,39 @@ class TranslationService(
             is ChainResult.Success -> when (val v = validator.validateOutgoing(r.raw, text, target)) {
                 is OutgoingValidation.Valid -> OutgoingAttempt.Ok(v)
                 is OutgoingValidation.Rejected -> v.asAttempt()
+            }
+        }
+    }
+
+    /**
+     * Up to [ValidationConfig.suggestionCount] short replies to the newest of [context] (the friend's sanitized
+     * messages, oldest first), in [target]. Same safety path as translations: validator, one corrective retry.
+     */
+    suspend fun suggestReplies(context: List<IncomingCandidate>, target: TargetLang): SuggestOutcome {
+        val recent = context.takeLast(config.suggestionContextMessages).map { it.text }
+        if (recent.isEmpty()) return SuggestOutcome.NoContext
+        val first = attemptSuggest(recent, target, correction = null)
+        val reason = (first as? SuggestOutcome.Failed)?.reason as? FailureReason.Validation ?: return first
+        log.log(LogEvent.CORRECTIVE_RETRY, reason = reason.failure)
+        val second = attemptSuggest(recent, target, correction = reason.failure)
+        if (second is SuggestOutcome.Failed) log.log(LogEvent.GAVE_UP, reason = second.reason.enumValue())
+        return second
+    }
+
+    private suspend fun attemptSuggest(recent: List<String>, target: TargetLang, correction: ValidationFailure?): SuggestOutcome {
+        val request = LlmRequest(
+            Prompts.suggestSystem(target, config.suggestionCount),
+            prompts.suggestUser(recent, target, correction),
+            ResponseKind.SUGGEST,
+        )
+        return when (val r = chain.complete(request)) {
+            is ChainResult.Failure -> SuggestOutcome.Failed(FailureReason.Provider(r.error))
+            is ChainResult.Success -> when (val v = validator.validateSuggestions(r.raw, target)) {
+                is SuggestValidation.Valid -> SuggestOutcome.Suggested(v.replies)
+                is SuggestValidation.Rejected -> {
+                    log.log(LogEvent.VALIDATION_FAILED, reason = v.reason)
+                    SuggestOutcome.Failed(FailureReason.Validation(v.reason))
+                }
             }
         }
     }

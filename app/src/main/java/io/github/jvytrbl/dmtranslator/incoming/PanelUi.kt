@@ -4,6 +4,7 @@ import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,12 +55,15 @@ import io.github.jvytrbl.dmtranslator.core.incoming.FeedEntry
 import io.github.jvytrbl.dmtranslator.core.translate.FailureReason
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderError
 import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
+import io.github.jvytrbl.dmtranslator.core.usage.BudgetState
 import io.github.jvytrbl.dmtranslator.core.validate.SoftFlag
 import io.github.jvytrbl.dmtranslator.outgoing.ErrorBody
 import io.github.jvytrbl.dmtranslator.outgoing.Note
 import io.github.jvytrbl.dmtranslator.outgoing.OutgoingUiState
 import io.github.jvytrbl.dmtranslator.outgoing.ReadyBody
 import io.github.jvytrbl.dmtranslator.outgoing.Working
+import io.github.jvytrbl.dmtranslator.outgoing.label
+import io.github.jvytrbl.dmtranslator.ui.compact
 import io.github.jvytrbl.dmtranslator.outgoing.seconds
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
@@ -66,11 +71,18 @@ import kotlin.math.hypot
 private val Amber = Color(0xFFFFCF5C)
 private val AmberBg = Color(0xFF4A3A12)
 
-private fun TargetLang.label() = if (this == TargetLang.GULF_ARABIC) "Gulf Arabic" else "中文"
 
 /** Compact mini-chat card: the friend's message in a grey bubble, the English in a blue one. */
 @Composable
-fun Panel(entries: List<FeedEntry>, paused: Boolean, collapsed: Boolean, reply: ReplyState, actions: PanelActions) {
+fun Panel(
+    entries: List<FeedEntry>,
+    paused: Boolean,
+    collapsed: Boolean,
+    reply: ReplyState,
+    showPronunciation: Boolean,
+    budget: BudgetState,
+    actions: PanelActions,
+) {
     if (collapsed) {
         Bubble(paused, actions)
         return
@@ -86,7 +98,11 @@ fun Panel(entries: List<FeedEntry>, paused: Boolean, collapsed: Boolean, reply: 
             when (reply) {
                 is ReplyState.Active -> ReplySection(reply, actions)
                 is ReplyState.Message -> MessageSection(reply.notice, actions)
-                ReplyState.Idle -> Chat(entries, paused, actions)
+                is ReplyState.Suggest -> SuggestSection(reply, actions)
+                ReplyState.Idle -> {
+                    BudgetBanner(budget, actions)
+                    Chat(entries, paused, showPronunciation, actions)
+                }
             }
         }
     }
@@ -190,7 +206,7 @@ private fun ChatBubble(color: Color, shape: RoundedCornerShape, alignEnd: Boolea
 }
 
 @Composable
-private fun Chat(entries: List<FeedEntry>, paused: Boolean, actions: PanelActions) {
+private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: Boolean, actions: PanelActions) {
     // null = follow the newest message; a new message always jumps back to it.
     var browsing by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -224,7 +240,7 @@ private fun Chat(entries: List<FeedEntry>, paused: Boolean, actions: PanelAction
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (entry == null) {
-            Note(if (paused) "Paused. Not reading messages." else "Arabic or Chinese messages appear here.")
+            Note(if (paused) "Paused. Not reading messages." else "Messages in Arabic, Chinese, Korean or Japanese appear here.")
         } else {
             ChatBubble(MaterialTheme.colorScheme.surfaceContainerHighest, FriendShape, alignEnd = true) {
                 Text(
@@ -233,6 +249,18 @@ private fun Chat(entries: List<FeedEntry>, paused: Boolean, actions: PanelAction
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val romanization = (entry.state as? EntryState.Done)?.result?.romanization
+            if (showPronunciation && romanization != null) {
+                Text(
+                    romanization,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (details) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                 )
             }
             when (val s = entry.state) {
@@ -290,6 +318,7 @@ private fun BottomRow(count: Int, index: Int, entry: FeedEntry?, actions: PanelA
         if (count > 1) Dots(count, index)
         Spacer(Modifier.weight(1f))
         Mini("⋯", onClick = openMenu)
+        Mini("Suggest") { actions.suggestReplies(entry?.key) }
         FilledTonalButton(
             onClick = actions::translateReply,
             contentPadding = PaddingValues(horizontal = 12.dp),
@@ -374,11 +403,8 @@ private fun ReplySection(reply: ReplyState.Active, actions: PanelActions) {
         Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Your reply → ${reply.target.label()}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            val other = if (reply.target == TargetLang.GULF_ARABIC) TargetLang.MANDARIN else TargetLang.GULF_ARABIC
-            TextButton(onClick = actions::switchReplyTarget) { Text("Use ${other.label()}") }
-        }
+        Text("Your reply → ${reply.target.label()}", style = MaterialTheme.typography.bodyMedium)
+        LanguageChips(reply.target, actions::switchReplyTarget)
         when (val ui = reply.ui) {
             OutgoingUiState.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Working("Translating…") }
@@ -390,6 +416,90 @@ private fun ReplySection(reply: ReplyState.Active, actions: PanelActions) {
     }
 }
 
+/** One tap per reply language; the selected one is highlighted. */
+@Composable
+private fun LanguageChips(selected: TargetLang, onSelect: (TargetLang) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        TargetLang.entries.forEach { t ->
+            val on = t == selected
+            Text(
+                t.label(),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .background(
+                        if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        RoundedCornerShape(12.dp),
+                    )
+                    .clickable(enabled = !on) { onSelect(t) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+/** Reply ideas: each one in the friend's language with its English meaning. Tapping Use never sends. */
+@Composable
+private fun SuggestSection(s: ReplyState.Suggest, actions: PanelActions) {
+    Column(
+        Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Reply ideas → ${s.target.label()}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Mini("✕", color = MaterialTheme.colorScheme.onSurfaceVariant, onClick = actions::closeReply)
+        }
+        LanguageChips(s.target, actions::switchSuggestTarget)
+        when (val ui = s.ui) {
+            SuggestUi.Working -> Working("Thinking of replies…")
+            SuggestUi.NoContext -> Note("There's no message on the card to reply to yet.")
+            is SuggestUi.Error -> ErrorBody(OutgoingUiState.Error(ui.error), onClose = actions::closeReply, onOpenSettings = actions::openSettings)
+            is SuggestUi.Ready -> ui.replies.forEachIndexed { i, r ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
+                        .padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(r.text, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content))
+                        Text(r.meaning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { actions.useSuggestion(i) }) { Text("Use") }
+                }
+            }
+        }
+        if (s.ui is SuggestUi.Ready) Note("Use puts it in an empty message box. Check it, then press Send yourself.")
+    }
+}
+
+/** Shown above the chat: a quiet warning from 80 %, a pause notice at 100 %. */
+@Composable
+private fun BudgetBanner(budget: BudgetState, actions: PanelActions) {
+    when (budget) {
+        is BudgetState.Warning -> Text(
+            "${budget.used * 100 / budget.limit}% of today's tokens used (${compact(budget.used)} of ${compact(budget.limit)})",
+            style = MaterialTheme.typography.labelMedium,
+            color = Amber,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        is BudgetState.Reached -> Row(
+            Modifier.fillMaxWidth().background(AmberBg, RoundedCornerShape(10.dp)).padding(start = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Daily token budget reached. Paused until tomorrow.",
+                style = MaterialTheme.typography.labelMedium,
+                color = Amber,
+                modifier = Modifier.weight(1f),
+            )
+            Mini("Keep going today", color = Amber, onClick = actions::keepGoingToday)
+        }
+        else -> Unit
+    }
+}
+
 @Composable
 private fun MessageSection(notice: Notice, actions: PanelActions) {
     val text = when (notice) {
@@ -397,6 +507,8 @@ private fun MessageSection(notice: Notice, actions: PanelActions) {
         Notice.REPLACED -> "Done: your message box now has the translation. Check it, then press Send."
         Notice.COPIED -> "Instagram didn't accept the change, so the translation was copied. Long-press the message box and tap Paste."
         Notice.DRAFT_CHANGED -> "Your message changed after it was translated, so nothing was replaced. Tap Translate again."
+        Notice.INSERTED -> "Done: the reply is in your message box. Check it, then press Send."
+        Notice.BOX_NOT_EMPTY -> "Your message box already has text, so it wasn't replaced. The reply was copied: long-press the box and tap Paste."
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -414,6 +526,7 @@ private fun FailureReason.explain(): String = when (this) {
         ProviderError.UNEXPECTED -> "Something went wrong in the app. Retrying automatically."
         ProviderError.SERVER -> "The translation service had a problem. Retrying automatically."
         ProviderError.BLOCKED -> "The service refused this message."
+        ProviderError.BUDGET_REACHED -> "Today's token budget is used up, so nothing was sent."
         ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
         ProviderError.MALFORMED_ENVELOPE -> "The request failed (${error.name.lowercase()}). Retrying automatically."
     }

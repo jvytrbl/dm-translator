@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jvytrbl.dmtranslator.DmTranslatorApp
 import io.github.jvytrbl.dmtranslator.MainActivity
 import io.github.jvytrbl.dmtranslator.core.config.FeedConfig
+import io.github.jvytrbl.dmtranslator.core.detect.SourceLang
 import io.github.jvytrbl.dmtranslator.core.incoming.CompareBatch
 import io.github.jvytrbl.dmtranslator.core.incoming.IncomingFeed
 import io.github.jvytrbl.dmtranslator.core.incoming.NodeScanner
@@ -22,9 +23,13 @@ import io.github.jvytrbl.dmtranslator.core.incoming.ScanNode
 import io.github.jvytrbl.dmtranslator.core.incoming.ScanScheduler
 import io.github.jvytrbl.dmtranslator.core.input.InputPipeline
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
+import io.github.jvytrbl.dmtranslator.core.translate.SuggestOutcome
 import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
+import io.github.jvytrbl.dmtranslator.core.usage.BudgetState
+import io.github.jvytrbl.dmtranslator.outgoing.OutgoingError
 import io.github.jvytrbl.dmtranslator.outgoing.OutgoingUiState
 import io.github.jvytrbl.dmtranslator.outgoing.ReplyTranslator
+import io.github.jvytrbl.dmtranslator.outgoing.toError
 import io.github.jvytrbl.dmtranslator.settings.AppSettings
 import io.github.jvytrbl.dmtranslator.ui.theme.DmTranslatorTheme
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +40,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /**
  * Reads Arabic/Chinese message text in Instagram and shows translations in an overlay panel.
@@ -49,6 +55,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pollJob: Job? = null
     private var replyJob: Job? = null
+    private var suggestJob: Job? = null
     private var overlay: OverlayWindow? = null
     private val model = PanelModel()
 
@@ -70,8 +77,10 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         require(cfg.maxEntries <= container.validationConfig.maxBatchSize)
         IncomingFeed(
             scope, cfg, SystemClock::elapsedRealtime,
-            translate = { batch -> container.translationService()?.translateIncoming(batch, quick = settings.quickMode) },
-            details = { c -> container.translationService()?.translateIncoming(listOf(c), quick = false) },
+            translate = { batch ->
+                container.translationService()?.translateIncoming(batch, quick = settings.quickMode, romanize = settings.pronunciation)
+            },
+            details = { c -> container.translationService()?.translateIncoming(listOf(c), quick = false, romanize = settings.pronunciation) },
             compare = { batch ->
                 container.secondaryService()?.let { (id, service) -> CompareBatch(id.label(), service.translateIncoming(batch)) }
             },
@@ -84,7 +93,9 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
             val paused by model.paused.collectAsStateWithLifecycle()
             val collapsed by model.collapsed.collectAsStateWithLifecycle()
             val reply by model.reply.collectAsStateWithLifecycle()
-            DmTranslatorTheme { Panel(entries, paused, collapsed, reply, this) }
+            val budget by container.budget.collectAsStateWithLifecycle(BudgetState.Off)
+            val appSettings by container.settings.settings.collectAsStateWithLifecycle(AppSettings())
+            DmTranslatorTheme { Panel(entries, paused, collapsed, reply, appSettings.pronunciation, budget, this) }
         }
         scope.launch {
             var restored = false
@@ -212,13 +223,14 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         runReply(draft, feed.suggestedReplyTarget())
     }
 
-    override fun switchReplyTarget() {
+    override fun switchReplyTarget(target: TargetLang) {
         val active = model.reply.value as? ReplyState.Active ?: return
-        runReply(active.draft, if (active.target == TargetLang.GULF_ARABIC) TargetLang.MANDARIN else TargetLang.GULF_ARABIC)
+        if (target != active.target) runReply(active.draft, target)
     }
 
     private fun runReply(draft: String, target: TargetLang) {
         replyJob?.cancel()
+        suggestJob?.cancel()
         replyJob = main.launch {
             ReplyTranslator(container).run(draft, target) { model.reply.value = ReplyState.Active(target, draft, it) }
         }
@@ -234,18 +246,84 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         val notice = when {
             box == null -> copyToClipboard(translated)
             box.draft() != active.draft -> Notice.DRAFT_CHANGED
-            else -> {
-                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, translated) }
-                if (box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) Notice.REPLACED else copyToClipboard(translated)
-            }
+            else -> if (setMessageBox(box, translated)) Notice.REPLACED else copyToClipboard(translated)
         }
+        showNotice(notice)
+    }
+
+    // --- reply ideas ---
+
+    override fun suggestReplies(key: String?) {
+        val source = feed.entries.value.firstOrNull { it.key == key }?.source
+        runSuggest(key, source?.let(::targetFor) ?: feed.suggestedReplyTarget())
+    }
+
+    override fun switchSuggestTarget(target: TargetLang) {
+        val s = model.reply.value as? ReplyState.Suggest ?: return
+        if (target != s.target) runSuggest(s.forKey, target)
+    }
+
+    private fun runSuggest(key: String?, target: TargetLang) {
+        replyJob?.cancel()
+        suggestJob?.cancel()
+        model.reply.value = ReplyState.Suggest(target, key, SuggestUi.Working)
+        suggestJob = main.launch {
+            val service = container.translationService()
+            val ui = if (service == null) {
+                SuggestUi.Error(OutgoingError.NO_KEY)
+            } else {
+                when (val out = service.suggestReplies(feed.contextUpTo(key), target)) {
+                    is SuggestOutcome.Suggested -> SuggestUi.Ready(out.replies)
+                    is SuggestOutcome.Failed -> SuggestUi.Error(out.reason.toError())
+                    SuggestOutcome.NoContext -> SuggestUi.NoContext
+                }
+            }
+            model.reply.value = ReplyState.Suggest(target, key, ui)
+        }
+    }
+
+    /**
+     * Puts a validated reply idea the user tapped into Instagram's message box, but only when the box
+     * is empty: a draft the user typed is never overwritten (the idea is copied instead).
+     */
+    override fun useSuggestion(index: Int) {
+        val s = model.reply.value as? ReplyState.Suggest ?: return
+        val reply = (s.ui as? SuggestUi.Ready)?.replies?.getOrNull(index) ?: return
+        val box = findMessageBox()
+        val notice = when {
+            box == null -> copyToClipboard(reply.text)
+            box.draft().isNotBlank() -> copyToClipboard(reply.text).let { Notice.BOX_NOT_EMPTY }
+            else -> if (setMessageBox(box, reply.text)) Notice.INSERTED else copyToClipboard(reply.text)
+        }
+        showNotice(notice)
+    }
+
+    private fun targetFor(source: SourceLang): TargetLang = when (source) {
+        SourceLang.AR -> TargetLang.GULF_ARABIC
+        SourceLang.ZH -> TargetLang.MANDARIN
+        SourceLang.YUE -> TargetLang.CANTONESE
+        SourceLang.KO -> TargetLang.KOREAN
+        SourceLang.JA -> TargetLang.JAPANESE
+    }
+
+    /** The service's single action: set the text of Instagram's message box. Only called after the user taps. */
+    private fun setMessageBox(box: AccessibilityNodeInfo, text: String): Boolean {
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        return box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    private fun showNotice(notice: Notice) {
         model.reply.value = ReplyState.Message(notice)
-        if (notice == Notice.REPLACED) {
+        if (notice == Notice.REPLACED || notice == Notice.INSERTED) {
             main.launch {
                 delay(NOTICE_MS)
-                if (model.reply.value == ReplyState.Message(Notice.REPLACED)) model.reply.value = ReplyState.Idle
+                if (model.reply.value == ReplyState.Message(notice)) model.reply.value = ReplyState.Idle
             }
         }
+    }
+
+    override fun keepGoingToday() {
+        scope.launch { container.settings.setBudgetOverride(LocalDate.now().toString()) }
     }
 
     private fun copyToClipboard(text: String): Notice {
@@ -255,6 +333,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     override fun closeReply() {
         replyJob?.cancel()
+        suggestJob?.cancel()
         model.reply.value = ReplyState.Idle
     }
 

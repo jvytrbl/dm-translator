@@ -7,6 +7,7 @@ import io.github.jvytrbl.dmtranslator.core.translate.ConnectionReport
 import io.github.jvytrbl.dmtranslator.core.translate.GroqEffort
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.core.translate.ThinkingLevel
+import io.github.jvytrbl.dmtranslator.core.usage.BudgetState
 import io.github.jvytrbl.dmtranslator.core.usage.DayUsage
 import io.github.jvytrbl.dmtranslator.settings.AppSettings
 import io.github.jvytrbl.dmtranslator.settings.SettingsRepository
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 sealed interface TestState {
     data object Idle : TestState
@@ -63,6 +65,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setThinking(level: ThinkingLevel) = viewModelScope.launch { container.settings.setThinkingLevel(level) }
 
     fun setGroqEffort(effort: GroqEffort) = viewModelScope.launch { container.settings.setGroqEffort(effort) }
+
+    val budget: StateFlow<BudgetState> =
+        container.budget.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BudgetState.Off)
+
+    fun setDailyLimit(limit: Long) = viewModelScope.launch { container.settings.setDailyTokenLimit(limit) }
+
+    fun keepGoingToday() = viewModelScope.launch { container.settings.setBudgetOverride(LocalDate.now().toString()) }
+
+    fun setPronunciation(enabled: Boolean) = viewModelScope.launch { container.settings.setPronunciation(enabled) }
 
     fun clearUsage() = viewModelScope.launch { container.usage.clear() }
 

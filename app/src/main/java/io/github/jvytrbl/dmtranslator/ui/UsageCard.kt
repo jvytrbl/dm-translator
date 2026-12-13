@@ -8,7 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,7 +20,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.jvytrbl.dmtranslator.core.config.BudgetConfig
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
+import io.github.jvytrbl.dmtranslator.core.usage.BudgetState
 import io.github.jvytrbl.dmtranslator.core.usage.DayUsage
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -24,9 +30,10 @@ import java.util.Locale
 
 /** Requests and tokens per provider: today in detail, then the last 7 days. Counts only. */
 @Composable
-internal fun UsageCard(days: List<DayUsage>, onReset: () -> Unit) {
+internal fun UsageCard(days: List<DayUsage>, budget: BudgetState, limit: Long, vm: SettingsViewModel) {
     val today = LocalDate.now().toString()
     Section("Usage today") {
+        BudgetLine(budget, onKeepGoing = vm::keepGoingToday)
         val todays = days.filter { it.day == today }
         if (todays.isEmpty()) {
             Text("No requests yet today.", style = MaterialTheme.typography.bodyMedium)
@@ -45,7 +52,52 @@ internal fun UsageCard(days: List<DayUsage>, onReset: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (days.isNotEmpty()) TextButton(onClick = onReset) { Text("Reset counts") }
+        Text("Daily budget", style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val choices = BudgetConfig().choices
+            choices.forEachIndexed { i, c ->
+                SegmentedButton(
+                    selected = limit == c,
+                    onClick = { vm.setDailyLimit(c) },
+                    shape = SegmentedButtonDefaults.itemShape(i, choices.size),
+                ) { Text(if (c == 0L) "Off" else compact(c), maxLines = 1) }
+            }
+        }
+        Text(
+            "A warning shows on the card at 80%. At 100% translating pauses until midnight; you can keep going for the day.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (days.isNotEmpty()) TextButton(onClick = vm::clearUsage) { Text("Reset counts") }
+    }
+}
+
+@Composable
+private fun BudgetLine(budget: BudgetState, onKeepGoing: () -> Unit) {
+    val (used, limit) = when (budget) {
+        BudgetState.Off -> return
+        is BudgetState.Ok -> budget.used to budget.limit
+        is BudgetState.Warning -> budget.used to budget.limit
+        is BudgetState.Reached -> budget.used to budget.limit
+        is BudgetState.Overridden -> budget.used to budget.limit
+    }
+    val warn = budget is BudgetState.Warning || budget is BudgetState.Reached || budget is BudgetState.Overridden
+    Text(
+        "${compact(used)} of ${compact(limit)} tokens today (${used * 100 / limit}%)",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    LinearProgressIndicator(
+        progress = { (used.toFloat() / limit).coerceIn(0f, 1f) },
+        modifier = Modifier.fillMaxWidth(),
+        color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+    )
+    when (budget) {
+        is BudgetState.Reached -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Paused until midnight.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = onKeepGoing) { Text("Keep going today") }
+        }
+        is BudgetState.Overridden -> Text("Over the limit; you chose to keep going today.", style = MaterialTheme.typography.bodySmall)
+        else -> Unit
     }
 }
 

@@ -10,7 +10,7 @@ data class RatioRange(val min: Double, val max: Double) {
 }
 
 /** Translation direction, used to pick length-ratio bounds. */
-enum class Direction { AR_TO_EN, ZH_TO_EN, EN_TO_AR, EN_TO_ZH }
+enum class Direction { AR_TO_EN, ZH_TO_EN, KO_TO_EN, JA_TO_EN, EN_TO_AR, EN_TO_ZH, EN_TO_KO, EN_TO_JA }
 
 /**
  * Every input limit and output-validation threshold, in one place.
@@ -31,6 +31,10 @@ data class ValidationConfig(
         Direction.ZH_TO_EN to RatioRange(0.8, 8.0),
         Direction.EN_TO_AR to RatioRange(0.3, 4.0),
         Direction.EN_TO_ZH to RatioRange(0.1, 1.5),
+        Direction.KO_TO_EN to RatioRange(0.5, 8.0),
+        Direction.JA_TO_EN to RatioRange(0.4, 8.0),
+        Direction.EN_TO_KO to RatioRange(0.15, 2.0),
+        Direction.EN_TO_JA to RatioRange(0.1, 2.0),
     ),
     val shortInputMaxChars: Int = 5,
     val shortInputLengthRatio: RatioRange = RatioRange(0.1, 20.0),
@@ -43,6 +47,15 @@ data class ValidationConfig(
     val maxSlangNotes: Int = 5,
     val maxSlangNoteChars: Int = 200,
     val maxToneChars: Int = 20,
+    /** Pronunciation of the original; dropped (not shown) if longer than this or not in Latin letters. */
+    val maxRomanizationChars: Int = 1_500,
+
+    // Suggested replies
+    val suggestionCount: Int = 3,
+    val maxSuggestionChars: Int = 300,
+    val maxSuggestionMeaningChars: Int = 300,
+    /** Recent friend messages sent as context for suggestions (newest last). */
+    val suggestionContextMessages: Int = 3,
 
     // Arabizi heuristic (only used when enabled in settings)
     val arabiziMinTokenHits: Int = 2,
@@ -73,4 +86,13 @@ data class FeedConfig(
     val cacheSize: Int = 500,
     /** A failed message is retried no sooner than this, so a 429 or outage doesn't cause a request storm. */
     val failedRetryMs: Long = 30_000,
+)
+
+/** Daily token budget. Totals come from what the providers report (see UsageLedger). */
+data class BudgetConfig(
+    /** Share of the daily limit at which the panel shows a warning. */
+    val warnFraction: Double = 0.80,
+    val defaultDailyTokens: Long = 200_000,
+    /** Choices offered in Settings; 0 means no limit. */
+    val choices: List<Long> = listOf(50_000, 100_000, 200_000, 500_000, 0),
 )

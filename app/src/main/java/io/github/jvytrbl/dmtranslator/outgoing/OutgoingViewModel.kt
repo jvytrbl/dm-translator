@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-enum class OutgoingError { NO_KEY, EMPTY, TOO_LONG, RATE_LIMITED, AUTH, OFFLINE, SERVER, BLOCKED, UNRELIABLE, OTHER }
+enum class OutgoingError { NO_KEY, EMPTY, TOO_LONG, RATE_LIMITED, AUTH, OFFLINE, SERVER, BLOCKED, UNRELIABLE, BUDGET, OTHER }
 
 sealed interface BackState {
     data object Off : BackState
@@ -66,18 +66,20 @@ class ReplyTranslator(private val container: AppContainer) {
         }
         emit(OutgoingUiState.Ready(translation, back, elapsed))
     }
+}
 
-    private fun FailureReason.toError(): OutgoingError = when (this) {
-        is FailureReason.Validation -> OutgoingError.UNRELIABLE
-        is FailureReason.Provider -> when (error) {
-            ProviderError.RATE_LIMITED -> OutgoingError.RATE_LIMITED
-            ProviderError.AUTH, ProviderError.NOT_CONFIGURED -> OutgoingError.AUTH
-            ProviderError.NETWORK, ProviderError.TIMEOUT -> OutgoingError.OFFLINE
-            ProviderError.SERVER -> OutgoingError.SERVER
-            ProviderError.BLOCKED -> OutgoingError.BLOCKED
-            ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
-            ProviderError.MALFORMED_ENVELOPE, ProviderError.UNEXPECTED -> OutgoingError.OTHER
-        }
+/** User-facing error category for a failed request (translation or reply ideas). */
+internal fun FailureReason.toError(): OutgoingError = when (this) {
+    is FailureReason.Validation -> OutgoingError.UNRELIABLE
+    is FailureReason.Provider -> when (error) {
+        ProviderError.RATE_LIMITED -> OutgoingError.RATE_LIMITED
+        ProviderError.AUTH, ProviderError.NOT_CONFIGURED -> OutgoingError.AUTH
+        ProviderError.NETWORK, ProviderError.TIMEOUT -> OutgoingError.OFFLINE
+        ProviderError.SERVER -> OutgoingError.SERVER
+        ProviderError.BLOCKED -> OutgoingError.BLOCKED
+        ProviderError.BUDGET_REACHED -> OutgoingError.BUDGET
+        ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
+        ProviderError.MALFORMED_ENVELOPE, ProviderError.UNEXPECTED -> OutgoingError.OTHER
     }
 }
 

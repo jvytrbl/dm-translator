@@ -57,8 +57,14 @@ class ProviderChain(
     private val log: DiagnosticsLog = DiagnosticsLog.NONE,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     private val sleep: suspend (Long) -> Unit = { delay(it) },
+    /** False once the daily token budget is used up: then nothing is sent to any provider. */
+    private val budgetAllows: suspend () -> Boolean = { true },
 ) {
     suspend fun complete(request: LlmRequest): ChainResult {
+        if (!budgetAllows()) {
+            log.log(LogEvent.GAVE_UP, reason = ProviderError.BUDGET_REACHED)
+            return ChainResult.Failure(ProviderError.BUDGET_REACHED)
+        }
         val fb = fallback
         if (fb != null && gate.blockedForMs(primary.id) > 0) {
             log.log(LogEvent.FALLBACK, fb.id, reason = ProviderError.RATE_LIMITED)
