@@ -7,22 +7,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,8 +30,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import io.github.jvytrbl.dmtranslator.core.incoming.CompareState
 import io.github.jvytrbl.dmtranslator.core.incoming.EntryState
@@ -49,126 +47,174 @@ import io.github.jvytrbl.dmtranslator.outgoing.OutgoingUiState
 import io.github.jvytrbl.dmtranslator.outgoing.ReadyBody
 import io.github.jvytrbl.dmtranslator.outgoing.Working
 
-private fun Modifier.draggable(actions: PanelActions) = pointerInput(Unit) {
-    detectDragGestures { change, amount ->
-        change.consume()
-        actions.drag(amount.x, amount.y)
-    }
-}
+private val Amber = Color(0xFFFFCF5C)
+private val AmberBg = Color(0xFF4A3A12)
 
 private fun TargetLang.label() = if (this == TargetLang.GULF_ARABIC) "Gulf Arabic" else "中文"
 
+/** Subtitle bar: one message at a time, newest by default; ‹ › step through the last ten. */
 @Composable
 fun Panel(entries: List<FeedEntry>, paused: Boolean, collapsed: Boolean, reply: ReplyState, actions: PanelActions) {
     if (collapsed) {
-        Surface(
-            modifier = Modifier.padding(4.dp).size(52.dp).draggable(actions).clickable(onClick = actions::toggleCollapse),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shadowElevation = 6.dp,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(if (paused) "⏸" else "文", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-        }
+        Bubble(paused, actions)
         return
     }
-    Card(
-        modifier = Modifier.padding(4.dp).width(OverlayWindow.PANEL_WIDTH_DP.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 8.dp,
     ) {
-        Row(
-            Modifier.fillMaxWidth().draggable(actions).padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("DM Translator", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            TextButton(onClick = actions::togglePause) { Text(if (paused) "▶ Resume" else "⏸ Pause") }
-            TextButton(onClick = actions::toggleCollapse) { Text("—") }
-        }
-        HorizontalDivider()
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 8.dp)) {
             when (reply) {
                 is ReplyState.Active -> ReplySection(reply, actions)
                 is ReplyState.Message -> {
+                    TopRow(null, paused, actions)
                     MessageSection(reply.notice, actions)
-                    Feed(entries, paused)
-                    ReplyButton(actions)
                 }
-                ReplyState.Idle -> {
-                    Feed(entries, paused)
-                    ReplyButton(actions)
-                }
+                ReplyState.Idle -> Subtitles(entries, paused, actions)
             }
         }
     }
 }
 
 @Composable
-private fun ReplyButton(actions: PanelActions) {
-    Button(onClick = actions::translateReply, modifier = Modifier.fillMaxWidth()) { Text("Translate my reply") }
-}
-
-@Composable
-private fun Feed(entries: List<FeedEntry>, paused: Boolean) {
-    if (paused) Note("Paused: messages aren't being read or sent for translation.")
-    if (entries.isEmpty()) {
-        if (!paused) Note("Arabic or Chinese messages in an open chat appear here.")
-        return
-    }
-    val listState = rememberLazyListState()
-    LaunchedEffect(entries.size) { listState.scrollToItem((entries.size - 1).coerceAtLeast(0)) }
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.heightIn(max = 320.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+private fun Bubble(paused: Boolean, actions: PanelActions) {
+    Surface(
+        modifier = Modifier
+            .padding(4.dp)
+            .size(52.dp)
+            .pointerInput(Unit) { detectDragGestures { change, amount -> change.consume(); actions.drag(amount.x, amount.y) } }
+            .clickable(onClick = actions::toggleCollapse),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shadowElevation = 6.dp,
     ) {
-        items(entries, key = { it.key }) { EntryRow(it) }
+        Box(contentAlignment = Alignment.Center) {
+            Text(if (paused) "⏸" else "文", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
     }
 }
 
+/** ‹ n of N › on the left; pause and hide on the right. */
 @Composable
-private fun EntryRow(e: FeedEntry) {
-    var showAlt by remember(e.key) { mutableStateOf(false) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        when (val s = e.state) {
-            EntryState.Pending -> {
-                Original(e)
-                Working("Translating…")
+private fun TopRow(nav: Nav?, paused: Boolean, actions: PanelActions) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (nav != null && nav.total > 0) {
+            SmallButton("‹", enabled = nav.index > 0) { nav.go(nav.index - 1) }
+            Text("${nav.index + 1} of ${nav.total}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SmallButton("›", enabled = nav.index < nav.total - 1) { nav.go(nav.index + 1) }
+        }
+        Spacer(Modifier.weight(1f))
+        SmallButton(if (paused) "▶" else "⏸", onClick = actions::togglePause)
+        SmallButton("—", onClick = actions::toggleCollapse)
+    }
+}
+
+@Composable
+private fun SmallButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, contentPadding = ButtonDefaults.TextButtonWithIconContentPadding) {
+        Text(text, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+private class Nav(val index: Int, val total: Int, val go: (Int) -> Unit)
+
+@Composable
+private fun Subtitles(entries: List<FeedEntry>, paused: Boolean, actions: PanelActions) {
+    // null = follow the newest message; a new message always jumps back to it.
+    var browsing by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(entries.lastOrNull()?.key) { browsing = null }
+    val index = entries.indexOfFirst { it.key == browsing }.takeIf { it >= 0 } ?: entries.lastIndex
+    val nav = Nav(index.coerceAtLeast(0), entries.size) { i -> browsing = entries.getOrNull(i)?.key }
+
+    TopRow(nav, paused, actions)
+    Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val entry = entries.getOrNull(index)
+        when {
+            entry != null -> EntryView(entry, actions)
+            paused -> Note("Paused: messages aren't being read or sent for translation.")
+            else -> Note("Arabic or Chinese messages in this chat appear here.")
+        }
+        if (entry == null) {
+            Row {
+                Spacer(Modifier.weight(1f))
+                TranslateButton(actions)
             }
-            is EntryState.Failed -> {
-                Text("Couldn't translate", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
-                Original(e)
-            }
-            is EntryState.Done -> {
-                val r = s.result
-                Row(verticalAlignment = Alignment.Top) {
-                    Text(r.translation, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    r.tone?.let { Chip(it) }
-                    if (r.ambiguous) {
-                        Text(
-                            "?",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.clickable { showAlt = !showAlt }.padding(horizontal = 6.dp),
-                        )
-                    }
+        }
+    }
+}
+
+@Composable
+private fun TranslateButton(actions: PanelActions) {
+    Button(onClick = actions::translateReply, contentPadding = ButtonDefaults.TextButtonContentPadding, modifier = Modifier.heightIn(min = 32.dp)) {
+        Text("Translate", style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun EntryView(e: FeedEntry, actions: PanelActions) {
+    var more by remember(e.key) { mutableStateOf(false) }
+    Original(e)
+    when (val s = e.state) {
+        EntryState.Pending -> {
+            Working("Translating…")
+            Row { Spacer(Modifier.weight(1f)); TranslateButton(actions) }
+        }
+        is EntryState.Failed -> {
+            Text("Couldn't translate this one", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+            Row { Spacer(Modifier.weight(1f)); TranslateButton(actions) }
+        }
+        is EntryState.Done -> {
+            val r = s.result
+            Text(r.translation, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            val hasMore = r.slangNotes.isNotEmpty() || s.compare != CompareState.None ||
+                SoftFlag.LENGTH_RATIO in r.flags || SoftFlag.NOT_LIKELY_ENGLISH in r.flags
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                r.alternative?.let { alt ->
+                    Text(
+                        "? or “$alt”",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Amber,
+                        maxLines = 2,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .background(AmberBg, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
                 }
-                Original(e)
-                r.slangNotes.forEach { Note("• $it") }
-                if (r.ambiguous && showAlt) r.alternative?.let { Note("Could also mean: $it") }
-                if (r.ambiguous && !showAlt) Note("Unclear meaning: tap ? to see the other reading.")
-                if (SoftFlag.LENGTH_RATIO in r.flags || SoftFlag.NOT_LIKELY_ENGLISH in r.flags) Note("⚠ This translation looks unusual; read it with care.")
-                when (val c = s.compare) {
-                    CompareState.None -> Unit
-                    CompareState.Pending -> Note("Asking the other provider…")
-                    CompareState.Unavailable -> Note("Second opinion not available.")
-                    is CompareState.Done -> Note("${c.providerLabel} says: ${c.result.translation}")
+                r.tone?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Spacer(Modifier.weight(1f))
+                if (hasMore) {
+                    Text(
+                        if (more) "⌄ less" else "⌃ more",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { more = !more }.padding(4.dp),
+                    )
+                }
+                TranslateButton(actions)
+            }
+            if (more) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 180.dp)
+                        .verticalScroll(rememberScrollState())
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    r.slangNotes.forEach { Note("• $it") }
+                    if (SoftFlag.LENGTH_RATIO in r.flags || SoftFlag.NOT_LIKELY_ENGLISH in r.flags) {
+                        Note("⚠ This translation looks unusual; read it with care.")
+                    }
+                    when (val c = s.compare) {
+                        CompareState.None -> Unit
+                        CompareState.Pending -> Note("Asking the other provider…")
+                        CompareState.Unavailable -> Note("Second opinion not available.")
+                        is CompareState.Done -> Note("${c.providerLabel} says: ${c.result.translation}")
+                    }
                 }
             }
         }
@@ -178,37 +224,29 @@ private fun EntryRow(e: FeedEntry) {
 @Composable
 private fun Original(e: FeedEntry) {
     Text(
-        e.original + if (e.truncated) " … (cut: message too long)" else "",
-        style = MaterialTheme.typography.bodySmall,
+        e.original + if (e.truncated) " … (cut: too long)" else "",
+        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 4,
-    )
-}
-
-@Composable
-private fun Chip(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier
-            .padding(start = 6.dp)
-            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+        textAlign = TextAlign.Start,
+        maxLines = 2,
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
 @Composable
 private fun ReplySection(reply: ReplyState.Active, actions: PanelActions) {
-    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        Modifier.padding(end = 8.dp, top = 6.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Your reply → ${reply.target.label()}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             val other = if (reply.target == TargetLang.GULF_ARABIC) TargetLang.MANDARIN else TargetLang.GULF_ARABIC
             TextButton(onClick = actions::switchReplyTarget) { Text("Use ${other.label()}") }
         }
         when (val ui = reply.ui) {
-            OutgoingUiState.Working -> {
-                Working("Translating…")
+            OutgoingUiState.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Working("Translating…") }
                 TextButton(onClick = actions::closeReply) { Text("Cancel") }
             }
             is OutgoingUiState.Ready -> ReadyBody(ui, onUse = actions::useReply, onCancel = actions::closeReply)
@@ -220,12 +258,12 @@ private fun ReplySection(reply: ReplyState.Active, actions: PanelActions) {
 @Composable
 private fun MessageSection(notice: Notice, actions: PanelActions) {
     val text = when (notice) {
-        Notice.NO_DRAFT -> "Type your reply in Instagram's message box first, then tap Translate my reply."
+        Notice.NO_DRAFT -> "Type your reply in Instagram's message box first, then tap Translate."
         Notice.REPLACED -> "Done: your message box now has the translation. Check it, then press Send."
         Notice.COPIED -> "Instagram didn't accept the change, so the translation was copied. Long-press the message box and tap Paste."
-        Notice.DRAFT_CHANGED -> "Your message changed after it was translated, so nothing was replaced. Tap Translate my reply again."
+        Notice.DRAFT_CHANGED -> "Your message changed after it was translated, so nothing was replaced. Tap Translate again."
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 4.dp)) {
         Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         TextButton(onClick = actions::closeReply) { Text("OK") }
     }

@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
@@ -54,6 +55,10 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     @Volatile
     private var settings = AppSettings()
 
+    /** Top edge of Instagram's message box in screen pixels; null when no chat is open. */
+    @Volatile
+    private var anchorTop: Int? = null
+
     private val container by lazy { (application as DmTranslatorApp).container }
     private val scanner by lazy { NodeScanner(container.validationConfig) }
     private val pipeline by lazy { InputPipeline(container.validationConfig) }
@@ -97,15 +102,30 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     // --- reading ---
 
     private fun scan() {
-        if (model.paused.value) return
         val root = instagramRoot() ?: return
-        val result = scanner.scan(NodeAdapter(root))
-        // A chat screen has a message box; elsewhere (feed, reels) nothing is translated.
-        if (result.editableSkipped == 0) {
+        // A chat screen has a message box; the bar sits just above it. Elsewhere nothing is shown or translated.
+        val top = findMessageBox(root)?.let { box -> Rect().also(box::getBoundsInScreen).top }
+        anchorTop = top
+        main.launch { applyOverlay() }
+        if (top == null) {
             feed.clearScreen()
             return
         }
+        if (model.paused.value) return
+        val result = scanner.scan(NodeAdapter(root))
         feed.onScreen(pipeline.prepareIncoming(result.messageTexts(), settings.arabiziEnabled))
+    }
+
+    /** Main thread. Visible only while Instagram is on screen and showing a chat. */
+    private fun applyOverlay(onScreen: Boolean = instagramOnScreen()) {
+        val o = overlay ?: return
+        val top = anchorTop
+        if (onScreen && top != null) {
+            o.setAnchor(top, model.collapsed.value)
+            o.show()
+        } else {
+            o.hide()
+        }
     }
 
     private fun instagramRoot(): AccessibilityNodeInfo? =
@@ -122,7 +142,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         pollJob = main.launch {
             while (isActive) {
                 if (instagramOnScreen()) {
-                    overlay?.show()
+                    applyOverlay(onScreen = true)
                 } else {
                     overlay?.hide()
                     break
@@ -135,8 +155,8 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     // --- reply ---
 
     /** Instagram's message box: the focused editable node, or the only editable node on screen. */
-    private fun findMessageBox(): AccessibilityNodeInfo? {
-        val root = instagramRoot() ?: return null
+    private fun findMessageBox(root: AccessibilityNodeInfo? = instagramRoot()): AccessibilityNodeInfo? {
+        if (root == null) return null
         root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable && it.isInstagram() }?.let { return it }
         val found = ArrayList<AccessibilityNodeInfo>()
         val stack = ArrayDeque<AccessibilityNodeInfo>().apply { addLast(root) }
@@ -220,6 +240,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     override fun toggleCollapse() {
         model.collapsed.value = !model.collapsed.value
+        applyOverlay()
     }
 
     override fun openSettings() {
