@@ -17,6 +17,7 @@ import io.github.jvytrbl.dmtranslator.MainActivity
 import io.github.jvytrbl.dmtranslator.core.config.FeedConfig
 import io.github.jvytrbl.dmtranslator.core.detect.SourceLang
 import io.github.jvytrbl.dmtranslator.core.incoming.BoxKind
+import io.github.jvytrbl.dmtranslator.core.incoming.ChatApp
 import io.github.jvytrbl.dmtranslator.core.incoming.CompareBatch
 import io.github.jvytrbl.dmtranslator.core.incoming.IncomingFeed
 import io.github.jvytrbl.dmtranslator.core.incoming.NodeScanner
@@ -47,11 +48,12 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * Reads Arabic/Chinese/Korean/Japanese text in Instagram and shows translations in an overlay panel.
- * In a DM chat it translates automatically; elsewhere in Instagram (comments, captions, Notes) it only
- * counts foreign lines on screen and translates them when the user taps the bubble.
+ * Reads Arabic/Chinese/Korean/Japanese text in Instagram and TikTok ([ChatApp]) and shows translations
+ * in an overlay panel. In a chat it translates automatically; elsewhere in Instagram (comments,
+ * captions, Notes) it only counts foreign lines on screen and translates them when the user taps the
+ * bubble. In TikTok it works in chats only, without reply ideas.
  *
- * The only action it ever performs is ACTION_SET_TEXT on Instagram's message box, and only when the
+ * The only action it ever performs is ACTION_SET_TEXT on the chat's message box, and only when the
  * user taps "Use it" on a validated translation of the draft they typed (see [useReply]).
  * It never clicks, sends, gestures or takes screenshots, and it ignores every other app.
  */
@@ -130,6 +132,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
             val paused by model.paused.collectAsStateWithLifecycle()
             val collapsed by model.collapsed.collectAsStateWithLifecycle()
             val mode by model.mode.collectAsStateWithLifecycle()
+            val app by model.app.collectAsStateWithLifecycle()
             val browseOpen by model.browseOpen.collectAsStateWithLifecycle()
             val browse by model.browse.collectAsStateWithLifecycle()
             val reply by model.reply.collectAsStateWithLifecycle()
@@ -137,7 +140,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
             val appSettings by container.settings.settings.collectAsStateWithLifecycle(AppSettings())
             DmTranslatorTheme {
                 if (mode == ScreenMode.DM) {
-                    Panel(dmEntries, paused, collapsed, reply, appSettings.pronunciation, budget, this)
+                    Panel(dmEntries, paused, collapsed, reply, appSettings.pronunciation, budget, this, allowSuggest = app.suggest)
                 } else {
                     Panel(browseEntries, paused, !browseOpen, reply, appSettings.pronunciation, budget, this, browse)
                 }
@@ -158,7 +161,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.packageName?.toString() != INSTAGRAM) return
+        if (ChatApp.from(event?.packageName) == null) return
         scheduler.onEvent()
         startForegroundPoll()
     }
@@ -166,7 +169,9 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     // --- reading ---
 
     private fun scan() {
-        val root = instagramRoot() ?: return
+        val root = appRoot() ?: return
+        val app = ChatApp.from(root.packageName) ?: return
+        if (app != model.app.value) switchApp(app)
         val box = findMessageBox(root)
         val mode = screenMode(box)
         if (mode != model.mode.value) enterMode(mode)
@@ -191,7 +196,8 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
             anchorTop = null
             // Counting is local (no network). Arabizi is left out here: in captions it would mistake
             // too much ordinary English for Arabic.
-            val result = if (model.paused.value) null else scanner.scan(NodeAdapter(root))
+            // TikTok: chats only, so nothing is read outside them.
+            val result = if (model.paused.value || !app.browse) null else scanner.scan(NodeAdapter(root))
             browseLines = pipeline.prepareContext(result?.let { rules.browseTexts(it.messageTexts()) }.orEmpty())
             browseNow = pipeline.prepareIncoming(result?.let { rules.browseTexts(it.messageTexts(visibleOnly = true)) }.orEmpty(), arabiziEnabled = false)
             publishBrowse()
@@ -211,6 +217,15 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     private fun AccessibilityNodeInfo.hint(): String? =
         hintText?.toString() ?: if (isShowingHintText) text?.toString() else null
+
+    /** Moving between Instagram and TikTok: nothing from one app is shown in the other. */
+    private fun switchApp(app: ChatApp) {
+        model.app.value = app
+        chatBox = null
+        lastBox = null
+        feed.clearScreen()
+        enterMode(model.mode.value)
+    }
 
     private fun enterMode(mode: ScreenMode) {
         model.mode.value = mode
@@ -273,7 +288,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
      * Main thread. In a chat: always visible. Elsewhere in Instagram: the bubble shows only while
      * there is foreign text on screen, and the card only after the user opened it.
      */
-    private fun applyOverlay(onScreen: Boolean = instagramOnScreen()) {
+    private fun applyOverlay(onScreen: Boolean = appOnScreen()) {
         val o = overlay ?: return
         val dm = model.mode.value == ScreenMode.DM
         val open = model.browseOpen.value
@@ -286,20 +301,20 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         }
     }
 
-    private fun instagramRoot(): AccessibilityNodeInfo? =
-        rootInActiveWindow?.takeIf { it.isInstagram() }
+    private fun appRoot(): AccessibilityNodeInfo? =
+        rootInActiveWindow?.takeIf { it.isSupported() }
             ?: windowsSafe().filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-                .firstNotNullOfOrNull { w -> w.root?.takeIf { it.isInstagram() } }
+                .firstNotNullOfOrNull { w -> w.root?.takeIf { it.isSupported() } }
 
-    /** Check A or B from the probe: an Instagram app window is on screen (B covers keyboard/menu moments). */
-    private fun instagramOnScreen(): Boolean =
-        windowsSafe().any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root.isInstagram() }
+    /** An Instagram or TikTok app window is on screen (the window list also covers keyboard/menu moments). */
+    private fun appOnScreen(): Boolean =
+        windowsSafe().any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root.isSupported() }
 
     private fun startForegroundPoll() {
         if (pollJob?.isActive == true) return
         pollJob = main.launch {
             while (isActive) {
-                if (instagramOnScreen()) {
+                if (appOnScreen()) {
                     applyOverlay(onScreen = true)
                 } else {
                     overlay?.hide()
@@ -319,9 +334,9 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     }
 
     /** The screen's typing box: the focused editable node, or the only editable node on screen. */
-    private fun findMessageBox(root: AccessibilityNodeInfo? = instagramRoot()): AccessibilityNodeInfo? {
+    private fun findMessageBox(root: AccessibilityNodeInfo? = appRoot()): AccessibilityNodeInfo? {
         if (root == null) return null
-        root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable && it.isInstagram() }?.let { return it }
+        root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable && it.isSupported() }?.let { return it }
         val found = ArrayList<AccessibilityNodeInfo>()
         val stack = ArrayDeque<AccessibilityNodeInfo>().apply { addLast(root) }
         var visited = 0
@@ -330,7 +345,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
             visited++
             if (n.isEditable) found += n else for (i in 0 until n.childCount) n.getChild(i)?.let(stack::addLast)
         }
-        return found.singleOrNull()?.takeIf { it.isInstagram() }
+        return found.singleOrNull()?.takeIf { it.isSupported() }
     }
 
     private fun AccessibilityNodeInfo.draft(): String = if (isShowingHintText) "" else text?.toString().orEmpty()
@@ -375,6 +390,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     // --- reply ideas ---
 
     override fun suggestReplies(key: String?) {
+        if (!model.app.value.suggest) return
         val source = feed.entries.value.firstOrNull { it.key == key }?.source
         runSuggest(key, source?.let(::targetFor) ?: feed.suggestedReplyTarget())
     }
@@ -404,7 +420,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     }
 
     /**
-     * Puts a validated reply idea the user tapped into Instagram's message box, but only when the box
+     * Puts a validated reply idea the user tapped into the chat's message box, but only when the box
      * is empty: a draft the user typed is never overwritten (the idea is copied instead).
      */
     override fun useSuggestion(index: Int) {
@@ -427,8 +443,9 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         SourceLang.JA -> TargetLang.JAPANESE
     }
 
-    /** The service's single action: set the text of Instagram's message box. Only called after the user taps. */
+    /** The service's single action: set the text of the chat's message box. Only called after the user taps. */
     private fun setMessageBox(box: AccessibilityNodeInfo, text: String): Boolean {
+        if (!box.isSupported()) return false
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
         return box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
@@ -517,7 +534,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     private fun ProviderId.label() = if (this == ProviderId.GEMINI) "Gemini" else "Groq"
 
-    private fun AccessibilityNodeInfo?.isInstagram(): Boolean = this?.packageName?.toString() == INSTAGRAM
+    private fun AccessibilityNodeInfo?.isSupported(): Boolean = ChatApp.from(this?.packageName) != null
 
     private fun windowsSafe(): List<AccessibilityWindowInfo> = runCatching { windows }.getOrDefault(emptyList())
 
@@ -542,7 +559,6 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     }
 
     private companion object {
-        const val INSTAGRAM = "com.instagram.android"
         const val MIN_GAP_MS = 600L
         const val SETTLE_MS = 250L
         const val POLL_MS = 1_000L

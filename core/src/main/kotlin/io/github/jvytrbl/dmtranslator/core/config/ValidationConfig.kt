@@ -108,8 +108,10 @@ data class BudgetConfig(
  * placeholder text of the screen's typing box. Matched case-insensitively at the start of the hint.
  */
 data class ScreenConfig(
-    /** A DM chat's message box. */
-    val dmHints: List<String> = listOf("Message"),
-    /** Boxes that are not a DM chat: comments, comment replies, search. */
-    val otherHints: List<String> = listOf("Add a comment", "Join the conversation", "Reply to", "Search", "Ask Meta AI"),
+    /** A chat's message box (Instagram "Message…", TikTok "Send a message…"). */
+    val dmHints: List<String> = listOf("Message", "Send a message"),
+    /** Boxes that are not a chat: comments, comment replies, LIVE chat, search (Instagram and TikTok). */
+    val otherHints: List<String> = listOf(
+        "Add a comment", "Add comment", "Join the conversation", "Reply to", "Say something", "Search", "Ask Meta AI",
+    ),
 )

@@ -1,5 +1,6 @@
 package io.github.jvytrbl.dmtranslator.incoming
 
+import io.github.jvytrbl.dmtranslator.core.incoming.ChatApp
 import io.github.jvytrbl.dmtranslator.core.incoming.ScreenMode
 import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
 import io.github.jvytrbl.dmtranslator.core.validate.ValidatedSuggestion
@@ -41,6 +42,7 @@ class PanelModel {
     val paused = MutableStateFlow(false)
     /** DM chats only: the user shrank the card to the bubble. */
     val collapsed = MutableStateFlow(false)
+    val app = MutableStateFlow(ChatApp.INSTAGRAM)
     val mode = MutableStateFlow(ScreenMode.DM)
     /** Browse screens only: the user tapped the bubble; resets on every screen-type change. */
     val browseOpen = MutableStateFlow(false)

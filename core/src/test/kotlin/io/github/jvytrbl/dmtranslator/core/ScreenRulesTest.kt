@@ -47,4 +47,10 @@ class ScreenRulesTest {
         val kept = rules.browseTexts(listOf("你好吗 · 2h", "مرحبا · now", "سلام · 3 d", "今天去哪里玩", "1h ago 好", "价格 · 100"))
         assertEquals(listOf("今天去哪里玩", "1h ago 好", "价格 · 100"), kept)
     }
+
+    @Test fun `TikTok chat box is a chat and its comment and LIVE boxes are not`() {
+        assertEquals(BoxKind.DM, rules.boxKind("Send a message..."))
+        assertEquals(BoxKind.OTHER, rules.boxKind("Add comment..."))
+        assertEquals(BoxKind.OTHER, rules.boxKind("Say something nice"))
+    }
 }

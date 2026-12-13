@@ -68,7 +68,7 @@ fun SetupSection(s: AppSettings) {
             done = enabled,
             n = 3,
             title = "Turn on the accessibility service",
-            body = "Accessibility → Downloaded apps → DM Translator → On. It only reads text in Instagram.",
+            body = "Accessibility → Downloaded apps → DM Translator → On. It only reads text in Instagram and TikTok.",
         )
         if (!enabled) {
             Button(onClick = { context.openSafely(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open Accessibility settings") }

@@ -15,6 +15,10 @@ Gulf/Saudi Arabic, Chinese (Mandarin and Cantonese), Korean and Japanese:
 - **Reply ideas.** Tap **Suggest** for 3 short replies in their language, each with its English
   meaning. **Use** puts one into an empty message box; **you** press Send.
 
+- **TikTok chats too.** The same card works in TikTok DMs: friends' messages → English, and
+  **Translate** for your reply (**Use it** fills TikTok's message box; you press Send). No reply
+  ideas, comments or captions in TikTok.
+
 Translations come from Google Gemini (default) or Groq, using your own API keys.
 
 ## Privacy
@@ -27,8 +31,8 @@ Translations come from Google Gemini (default) or Groq, using your own API keys.
 - Nothing is written to disk except your settings and your API keys, which are encrypted with the
   Android Keystore. Translations are kept in memory only, and one not seen on screen for an hour
   is forgotten (it's redone with fresh context if it comes back).
-- The accessibility service reads text in Instagram only. Its only action is replacing the text in
-  Instagram's message box when you tap **Use it**. It never sends, taps or takes screenshots.
+- The accessibility service reads text in Instagram and TikTok only. Its only action is replacing the
+  text in the chat's message box when you tap **Use it**. It never sends, taps or takes screenshots.
 
 ---
 

@@ -87,7 +87,8 @@ private val AmberBg = Color(0xFF4A3A12)
 
 /**
  * Compact mini-chat card: the original text in a grey bubble, the English in a blue one.
- * [browse] is null in a DM chat; elsewhere in Instagram the card is read-only (no reply help).
+ * [browse] is null in a chat; elsewhere in Instagram the card is read-only (no reply help).
+ * [allowSuggest]: false in TikTok, which gets Translate but no reply ideas.
  */
 @Composable
 fun Panel(
@@ -99,6 +100,7 @@ fun Panel(
     budget: BudgetState,
     actions: PanelActions,
     browse: BrowseInfo? = null,
+    allowSuggest: Boolean = true,
 ) {
     if (collapsed) {
         Bubble(paused, browse?.onScreen ?: 0, actions)
@@ -126,7 +128,7 @@ fun Panel(
                         is ReplyState.Suggest -> SuggestSection(r, actions)
                         ReplyState.Idle -> {
                             BudgetBanner(budget, actions)
-                            Chat(entries, paused, showPronunciation, actions, browse)
+                            Chat(entries, paused, showPronunciation, actions, browse, allowSuggest)
                         }
                     }
                 }
@@ -284,7 +286,7 @@ private fun ChatBubble(color: Color, shape: RoundedCornerShape, alignEnd: Boolea
 }
 
 @Composable
-private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: Boolean, actions: PanelActions, browse: BrowseInfo?) {
+private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: Boolean, actions: PanelActions, browse: BrowseInfo?, allowSuggest: Boolean) {
     // null = follow the newest message; a new message always jumps back to it.
     var browsing by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -343,7 +345,7 @@ private fun Chat(entries: List<FeedEntry>, paused: Boolean, showPronunciation: B
             }
         }
     }
-    if (menu) Menu(paused, actions) { menu = false } else BottomRow(entries.size, index, entry, actions, browse) { menu = true }
+    if (menu) Menu(paused, actions) { menu = false } else BottomRow(entries.size, index, entry, actions, browse, allowSuggest) { menu = true }
 }
 
 @Composable
@@ -423,7 +425,7 @@ private fun DoneBody(s: EntryState.Done, details: Boolean, showPronunciation: Bo
 
 /** meta · dots · ⋯ · Suggest · Translate in a chat; meta · dots · ⋯ · "+N new" elsewhere. */
 @Composable
-private fun BottomRow(count: Int, index: Int, entry: FeedEntry?, actions: PanelActions, browse: BrowseInfo?, openMenu: () -> Unit) {
+private fun BottomRow(count: Int, index: Int, entry: FeedEntry?, actions: PanelActions, browse: BrowseInfo?, allowSuggest: Boolean, openMenu: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val done = entry?.state as? EntryState.Done
         val meta = listOfNotNull(done?.result?.tone, done?.elapsedMs?.let(::seconds)).joinToString(" · ")
@@ -449,7 +451,7 @@ private fun BottomRow(count: Int, index: Int, entry: FeedEntry?, actions: PanelA
             }
             return@Row
         }
-        Mini("Suggest") { actions.suggestReplies(entry?.key) }
+        if (allowSuggest) Mini("Suggest") { actions.suggestReplies(entry?.key) }
         FilledTonalButton(
             onClick = actions::translateReply,
             contentPadding = PaddingValues(horizontal = 12.dp),
@@ -636,9 +638,9 @@ private fun BudgetBanner(budget: BudgetState, actions: PanelActions) {
 @Composable
 private fun MessageSection(notice: Notice, actions: PanelActions) {
     val text = when (notice) {
-        Notice.NO_DRAFT -> "Type your reply in Instagram's message box first, then tap Translate."
+        Notice.NO_DRAFT -> "Type your reply in the message box first, then tap Translate."
         Notice.REPLACED -> "Done: your message box now has the translation. Check it, then press Send."
-        Notice.COPIED -> "Instagram didn't accept the change, so the translation was copied. Long-press the message box and tap Paste."
+        Notice.COPIED -> "The app didn't accept the change, so the translation was copied. Long-press the message box and tap Paste."
         Notice.DRAFT_CHANGED -> "Your message changed after it was translated, so nothing was replaced. Tap Translate again."
         Notice.INSERTED -> "Done: the reply is in your message box. Check it, then press Send."
         Notice.BOX_NOT_EMPTY -> "Your message box already has text, so it wasn't replaced. The reply was copied: long-press the box and tap Paste."
