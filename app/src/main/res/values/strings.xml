@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DM Translator</string>
+    <string name="a11y_service_label">DM Translator</string>
+    <string name="a11y_service_description">Reads message text in Instagram only, to translate Arabic and Chinese messages. It never types, taps, sends, or takes screenshots, and it does nothing in other apps.</string>
 </resources>

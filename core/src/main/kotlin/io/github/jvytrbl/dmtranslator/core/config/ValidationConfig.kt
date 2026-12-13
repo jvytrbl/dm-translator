@@ -46,6 +46,10 @@ data class ValidationConfig(
 
     // Arabizi heuristic (only used when enabled in settings)
     val arabiziMinTokenHits: Int = 2,
+
+    // Accessibility tree walk limits
+    val scanMaxNodes: Int = 2_500,
+    val scanMaxDepth: Int = 80,
 )
 
 /** Network behaviour for provider calls. */

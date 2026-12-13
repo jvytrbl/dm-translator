@@ -1,0 +1,89 @@
+package io.github.jvytrbl.dmtranslator.core
+
+import io.github.jvytrbl.dmtranslator.core.config.ValidationConfig
+import io.github.jvytrbl.dmtranslator.core.incoming.NodeScanner
+import io.github.jvytrbl.dmtranslator.core.incoming.ProbeSummary
+import io.github.jvytrbl.dmtranslator.core.incoming.ScanNode
+import io.github.jvytrbl.dmtranslator.core.input.InputPipeline
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NodeScannerTest {
+    private class N(
+        override val text: CharSequence? = null,
+        override val contentDescription: CharSequence? = null,
+        override val isEditable: Boolean = false,
+        override val viewId: String? = null,
+        val kids: List<N?> = emptyList(),
+    ) : ScanNode {
+        override val childCount: Int get() = kids.size
+        override fun child(index: Int): ScanNode? = kids[index]
+    }
+
+    private val config = ValidationConfig()
+    private val scanner = NodeScanner(config)
+
+    @Test fun `collects text and content descriptions in document order`() {
+        val root = N(kids = listOf(N(text = "a", kids = listOf(N(contentDescription = "b"))), N(text = "c")))
+        assertEquals(listOf("a", "b", "c"), scanner.scan(root).strings.map { it.text })
+    }
+
+    @Test fun `editable nodes and their subtrees are skipped`() {
+        val composer = N(text = Fixtures.KHAYES, isEditable = true, kids = listOf(N(text = "inside")))
+        val r = scanner.scan(N(kids = listOf(N(text = "msg"), composer)))
+        assertEquals(listOf("msg"), r.strings.map { it.text })
+        assertEquals(1, r.editableSkipped)
+    }
+
+    @Test fun `identical text and description on one node is collected once`() {
+        assertEquals(1, scanner.scan(N(text = "x", contentDescription = "x")).strings.size)
+    }
+
+    @Test fun `null and blank values and null children are ignored`() {
+        val r = scanner.scan(N(text = "  ", contentDescription = null, kids = listOf(null, N(text = ""))))
+        assertTrue(r.strings.isEmpty())
+    }
+
+    @Test fun `node limit stops the walk and marks the result truncated`() {
+        val root = N(kids = (1..10).map { N(text = "t$it") })
+        val r = NodeScanner(config.copy(scanMaxNodes = 4)).scan(root)
+        assertEquals(4, r.nodesVisited)
+        assertTrue(r.truncated)
+    }
+
+    @Test fun `depth limit stops descent and marks the result truncated`() {
+        var deep = N(text = "leaf")
+        repeat(10) { deep = N(kids = listOf(deep)) }
+        val r = NodeScanner(config.copy(scanMaxDepth = 5)).scan(deep)
+        assertTrue(r.strings.isEmpty())
+        assertTrue(r.truncated)
+    }
+
+    @Test fun `view id is kept with each string and toString never shows text`() {
+        val r = scanner.scan(N(text = Fixtures.KHAYES, viewId = "pkg:id/message"))
+        assertEquals("pkg:id/message", r.strings.single().viewId)
+        assertFalse(r.toString().contains("خايس"))
+        assertFalse(r.strings.single().toString().contains("خايس"))
+    }
+
+    @Test fun `probe summary counts readable Arabic and Chinese strings without keeping text`() {
+        val root = N(
+            kids = listOf(
+                N(text = Fixtures.KHAYES, viewId = "ig:id/msg"),
+                N(text = Fixtures.CHINESE, viewId = "ig:id/msg"),
+                N(text = Fixtures.MIXED_AR_EN, viewId = "ig:id/msg"),
+                N(text = "Seen", viewId = "ig:id/status"),
+                N(text = "type here", isEditable = true),
+            ),
+        )
+        val s = ProbeSummary.from(scanner.scan(root), InputPipeline(config), arabiziEnabled = false)
+        assertEquals(4, s.textStrings)
+        assertEquals(2, s.arabic)
+        assertEquals(1, s.chinese)
+        assertEquals(1, s.editableSkipped)
+        assertEquals(listOf("ig:id/msg" to 3), s.topViewIds)
+        assertFalse(s.toString().contains("خايس"))
+    }
+}

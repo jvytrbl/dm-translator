@@ -1,0 +1,102 @@
+package io.github.jvytrbl.dmtranslator.core.incoming
+
+import io.github.jvytrbl.dmtranslator.core.config.ValidationConfig
+import io.github.jvytrbl.dmtranslator.core.detect.SourceLang
+import io.github.jvytrbl.dmtranslator.core.input.InputPipeline
+
+/** Read-only view of an accessibility node, so the walk can be tested without Android. */
+interface ScanNode {
+    val text: CharSequence?
+    val contentDescription: CharSequence?
+    val isEditable: Boolean
+    val viewId: String?
+    val childCount: Int
+    fun child(index: Int): ScanNode?
+}
+
+class ScannedString(val text: String, val viewId: String?) {
+    override fun toString(): String = "ScannedString(len=${text.length}, viewId=$viewId)"
+}
+
+class ScanResult(
+    val strings: List<ScannedString>,
+    val nodesVisited: Int,
+    val editableSkipped: Int,
+    val truncated: Boolean,
+) {
+    override fun toString(): String = "ScanResult(strings=${strings.size}, nodes=$nodesVisited, editableSkipped=$editableSkipped, truncated=$truncated)"
+}
+
+/** Depth-first, document-order walk. Editable nodes (the composer) and their subtrees are skipped. */
+class NodeScanner(private val config: ValidationConfig) {
+
+    fun scan(root: ScanNode): ScanResult {
+        val out = ArrayList<ScannedString>()
+        var visited = 0
+        var editable = 0
+        var truncated = false
+        val stack = ArrayDeque<Pair<ScanNode, Int>>()
+        stack.addLast(root to 0)
+        while (stack.isNotEmpty()) {
+            if (visited >= config.scanMaxNodes) {
+                truncated = true
+                break
+            }
+            val (node, depth) = stack.removeLast()
+            visited++
+            if (node.isEditable) {
+                editable++
+                continue
+            }
+            val text = node.text?.toString()?.takeIf { it.isNotBlank() }
+            val desc = node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+            text?.let { out += ScannedString(it, node.viewId) }
+            if (desc != null && desc != text) out += ScannedString(desc, node.viewId)
+
+            if (node.childCount > 0) {
+                if (depth + 1 > config.scanMaxDepth) {
+                    truncated = true
+                    continue
+                }
+                for (i in node.childCount - 1 downTo 0) {
+                    node.child(i)?.let { stack.addLast(it to depth + 1) }
+                }
+            }
+        }
+        return ScanResult(out, visited, editable, truncated)
+    }
+}
+
+/** Counts only. Used by the readability probe; never holds message text. */
+data class ProbeSummary(
+    val nodesVisited: Int,
+    val textStrings: Int,
+    val arabic: Int,
+    val chinese: Int,
+    val editableSkipped: Int,
+    val truncated: Boolean,
+    val topViewIds: List<Pair<String, Int>>,
+) {
+    companion object {
+        fun from(result: ScanResult, pipeline: InputPipeline, arabiziEnabled: Boolean): ProbeSummary {
+            var ar = 0
+            var zh = 0
+            val ids = HashMap<String, Int>()
+            for (s in result.strings) {
+                val c = pipeline.prepareIncoming(listOf(s.text), arabiziEnabled).firstOrNull() ?: continue
+                if (c.source == SourceLang.AR) ar++ else zh++
+                val id = s.viewId ?: "(no view id)"
+                ids[id] = (ids[id] ?: 0) + 1
+            }
+            return ProbeSummary(
+                nodesVisited = result.nodesVisited,
+                textStrings = result.strings.size,
+                arabic = ar,
+                chinese = zh,
+                editableSkipped = result.editableSkipped,
+                truncated = result.truncated,
+                topViewIds = ids.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value },
+            )
+        }
+    }
+}

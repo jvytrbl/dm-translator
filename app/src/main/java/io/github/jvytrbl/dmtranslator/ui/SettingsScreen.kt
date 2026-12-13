@@ -82,7 +82,8 @@ fun SettingsScreen(vm: SettingsViewModel) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SetupCard(s)
+            SetupSection(s)
+            ProbeSection()
             KeyCard(ProviderId.GEMINI, s.hasGeminiKey, required = true, vm)
             KeyCard(ProviderId.GROQ, s.hasGroqKey, required = false, vm)
             ProviderCard(s, vm)
@@ -95,20 +96,12 @@ fun SettingsScreen(vm: SettingsViewModel) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             content()
         }
-    }
-}
-
-@Composable
-private fun SetupCard(s: AppSettings) {
-    Section("Setup") {
-        Text((if (s.hasGeminiKey) "✓ " else "1. ") + "Enter your Gemini API key below.")
-        Text("Accessibility setup comes with the next build.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
