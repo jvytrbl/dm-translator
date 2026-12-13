@@ -55,7 +55,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     @Volatile
     private var settings = AppSettings()
 
-    /** Top edge of Instagram's message box in screen pixels; null when no chat is open. */
+    /** Top edge of the chat's message list in screen pixels; null when no chat is open. */
     @Volatile
     private var anchorTop: Int? = null
 
@@ -70,7 +70,8 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         require(cfg.maxEntries <= container.validationConfig.maxBatchSize)
         IncomingFeed(
             scope, cfg, SystemClock::elapsedRealtime,
-            translate = { batch -> container.translationService()?.translateIncoming(batch) },
+            translate = { batch -> container.translationService()?.translateIncoming(batch, quick = settings.quickMode) },
+            details = { c -> container.translationService()?.translateIncoming(listOf(c), quick = false) },
             compare = { batch ->
                 container.secondaryService()?.let { (id, service) -> CompareBatch(id.label(), service.translateIncoming(batch)) }
             },
@@ -89,6 +90,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
             container.settings.settings.collect {
                 settings = it
                 feed.compareEnabled = it.compareEnabled
+                feed.quickMode = it.quickMode
             }
         }
     }
@@ -103,17 +105,42 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     private fun scan() {
         val root = instagramRoot() ?: return
-        // A chat screen has a message box; the bar sits just above it. Elsewhere nothing is shown or translated.
-        val top = findMessageBox(root)?.let { box -> Rect().also(box::getBoundsInScreen).top }
-        anchorTop = top
+        // A chat screen has a message box. The bar sits at the top of the message list (just under
+        // the chat header), where it covers older messages rather than the newest ones.
+        val chat = findMessageBox(root) != null
+        anchorTop = if (chat) messageListTop(root) else null
         main.launch { applyOverlay() }
-        if (top == null) {
+        if (!chat) {
             feed.clearScreen()
             return
         }
         if (model.paused.value) return
         val result = scanner.scan(NodeAdapter(root))
         feed.onScreen(pipeline.prepareIncoming(result.messageTexts(), settings.arabiziEnabled))
+    }
+
+    /** Top edge of the tallest scrollable node (the message list); falls back to below a typical header. */
+    private fun messageListTop(root: AccessibilityNodeInfo): Int {
+        val dm = resources.displayMetrics
+        var bestTop: Int? = null
+        var bestHeight = (dm.heightPixels * 0.3f).toInt()
+        val rect = Rect()
+        val stack = ArrayDeque<AccessibilityNodeInfo>().apply { addLast(root) }
+        var visited = 0
+        while (stack.isNotEmpty() && visited < container.validationConfig.scanMaxNodes) {
+            val n = stack.removeLast()
+            visited++
+            if (n.isScrollable) {
+                n.getBoundsInScreen(rect)
+                if (rect.height() > bestHeight) {
+                    bestHeight = rect.height()
+                    bestTop = rect.top
+                }
+                continue
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(stack::addLast)
+        }
+        return bestTop ?: (dm.heightPixels * 0.11f).toInt()
     }
 
     /** Main thread. Visible only while Instagram is on screen and showing a chat. */
@@ -247,6 +274,8 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
         closeReply()
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    override fun requestDetails(key: String) = feed.requestDetails(key)
 
     private fun ProviderId.label() = if (this == ProviderId.GEMINI) "Gemini" else "Groq"
 

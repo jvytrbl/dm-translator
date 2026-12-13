@@ -13,10 +13,21 @@ sealed interface CompareState {
     data object Unavailable : CompareState
 }
 
+/** Slang notes: in quick mode they're fetched only when the user asks ("more"). */
+enum class DetailsState { LOADED, NOT_LOADED, LOADING, FAILED }
+
 sealed interface Cached {
     /** [elapsedMs]: how long the request that produced it took (a number only, never text). */
-    class Done(val result: ValidatedIncoming, val compare: CompareState, val elapsedMs: Long? = null) : Cached {
-        override fun toString(): String = "Done($result, $compare, ${elapsedMs}ms)"
+    class Done(
+        val result: ValidatedIncoming,
+        val compare: CompareState,
+        val elapsedMs: Long? = null,
+        val details: DetailsState = DetailsState.LOADED,
+    ) : Cached {
+        fun copy(result: ValidatedIncoming = this.result, compare: CompareState = this.compare, details: DetailsState = this.details) =
+            Done(result, compare, elapsedMs, details)
+
+        override fun toString(): String = "Done($result, $compare, ${elapsedMs}ms, $details)"
     }
     data class Failed(val reason: FailureReason, val at: Long) : Cached
 }

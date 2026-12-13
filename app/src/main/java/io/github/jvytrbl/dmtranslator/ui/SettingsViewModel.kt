@@ -63,6 +63,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setCompare(enabled: Boolean) = viewModelScope.launch { container.settings.setCompare(enabled) }
 
+    fun setQuickMode(enabled: Boolean) = viewModelScope.launch { container.settings.setQuickMode(enabled) }
+
     fun testConnection() {
         if (_test.value == TestState.Running) return
         _test.value = TestState.Running

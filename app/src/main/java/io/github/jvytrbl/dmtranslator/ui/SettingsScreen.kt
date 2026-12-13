@@ -220,6 +220,17 @@ private fun BehaviourCard(s: AppSettings, vm: SettingsViewModel) {
             }
             Switch(checked = s.compareEnabled, onCheckedChange = vm::setCompare)
         }
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Quick mode", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Friends' messages are translated without slang notes, which is faster. Tap \"more\" on the bar to get the notes for one message.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(checked = s.quickMode, onCheckedChange = vm::setQuickMode)
+        }
     }
 }
 
@@ -282,6 +293,7 @@ private fun ProviderError.describe(): String = when (this) {
     ProviderError.BLOCKED -> "blocked by the provider's safety filter"
     ProviderError.MALFORMED_ENVELOPE -> "unexpected response format"
     ProviderError.NOT_CONFIGURED -> "key or model ID missing"
+    ProviderError.UNEXPECTED -> "unexpected error in the app"
 }
 
 private fun FailureReason.describe(): String = when (this) {

@@ -8,6 +8,7 @@ import io.github.jvytrbl.dmtranslator.core.translate.IncomingOutcome
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderError
 import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
 import io.github.jvytrbl.dmtranslator.core.validate.ValidatedIncoming
+import io.github.jvytrbl.dmtranslator.core.validate.withNotesFrom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -20,8 +21,13 @@ sealed interface EntryState {
     data object Pending : EntryState
 
     /** Only validated output: [ValidatedIncoming] can't be built outside the validator. */
-    class Done(val result: ValidatedIncoming, val compare: CompareState, val elapsedMs: Long? = null) : EntryState {
-        override fun toString(): String = "Done($result, $compare, ${elapsedMs}ms)"
+    class Done(
+        val result: ValidatedIncoming,
+        val compare: CompareState,
+        val elapsedMs: Long? = null,
+        val details: DetailsState = DetailsState.LOADED,
+    ) : EntryState {
+        override fun toString(): String = "Done($result, $compare, ${elapsedMs}ms, $details)"
     }
 
     data class Failed(val reason: FailureReason) : EntryState
@@ -46,6 +52,7 @@ class CompareBatch(val providerLabel: String, val outcomes: List<IncomingOutcome
  *
  * @param translate returns null when no provider is configured.
  * @param compare returns null when the other provider isn't available.
+ * @param details full (non-quick) translation of one message, for its slang notes; null when unavailable.
  */
 class IncomingFeed(
     private val scope: CoroutineScope,
@@ -53,9 +60,14 @@ class IncomingFeed(
     private val now: () -> Long,
     private val translate: suspend (List<IncomingCandidate>) -> List<IncomingOutcome>?,
     private val compare: suspend (List<IncomingCandidate>) -> CompareBatch?,
+    private val details: suspend (IncomingCandidate) -> List<IncomingOutcome>? = { null },
 ) {
     @Volatile
     var compareEnabled: Boolean = false
+
+    /** Must match what [translate] does: true when it asks for no slang notes. */
+    @Volatile
+    var quickMode: Boolean = false
 
     private val lock = Any()
     private val cache = TranslationCache(config.cacheSize)
@@ -115,6 +127,10 @@ class IncomingFeed(
             } catch (e: CancellationException) {
                 synchronized(lock) { batch.forEach { inFlight -= it.key }; running = false }
                 throw e
+            } catch (_: Exception) {
+                // Safety net: never leave messages stuck on "Translating…". The exception is dropped
+                // without logging, since its message could contain text.
+                batch.map { IncomingOutcome.Failed(it, FailureReason.Provider(ProviderError.UNEXPECTED)) }
             }
             val ambiguous = ArrayList<IncomingCandidate>()
             var progressed = false
@@ -131,7 +147,12 @@ class IncomingFeed(
                     for (o in outcomes) when (o) {
                         is IncomingOutcome.Translated -> {
                             val wantCompare = compareEnabled && o.result.ambiguous
-                            cache[o.candidate.key] = Cached.Done(o.result, if (wantCompare) CompareState.Pending else CompareState.None, elapsed)
+                            cache[o.candidate.key] = Cached.Done(
+                                o.result,
+                                if (wantCompare) CompareState.Pending else CompareState.None,
+                                elapsed,
+                                if (quickMode) DetailsState.NOT_LOADED else DetailsState.LOADED,
+                            )
                             if (wantCompare) ambiguous += o.candidate
                             progressed = true
                         }
@@ -157,8 +178,43 @@ class IncomingFeed(
         }
     }
 
+    /** "more" tapped: fetch slang notes for one message (quick mode), keeping its translation as shown. */
+    fun requestDetails(key: String) {
+        val candidate = synchronized(lock) {
+            val done = cache[key] as? Cached.Done ?: return
+            if (done.details != DetailsState.NOT_LOADED && done.details != DetailsState.FAILED) return
+            val c = screen.firstOrNull { it.key == key } ?: return
+            cache[key] = done.copy(details = DetailsState.LOADING)
+            publish()
+            c
+        }
+        scope.launch {
+            val out = try {
+                details(candidate)?.singleOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            synchronized(lock) {
+                val done = cache[key] as? Cached.Done ?: return@synchronized
+                cache[key] = when (out) {
+                    is IncomingOutcome.Translated -> done.copy(result = done.result.withNotesFrom(out.result), details = DetailsState.LOADED)
+                    else -> done.copy(details = DetailsState.FAILED)
+                }
+                publish()
+            }
+        }
+    }
+
     private suspend fun runCompare(candidates: List<IncomingCandidate>) {
-        val batch = compare(candidates)
+        val batch = try {
+            compare(candidates)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
         synchronized(lock) {
             val label = batch?.providerLabel
             val byKey = batch?.outcomes?.associateBy { it.candidate.key }.orEmpty()
@@ -168,7 +224,7 @@ class IncomingFeed(
                     is IncomingOutcome.Translated -> if (label != null) CompareState.Done(label, o.result) else CompareState.Unavailable
                     else -> CompareState.Unavailable
                 }
-                cache[c.key] = Cached.Done(done.result, state, done.elapsedMs)
+                cache[c.key] = done.copy(compare = state)
             }
             publish()
         }
@@ -177,7 +233,7 @@ class IncomingFeed(
     private fun publish() {
         _entries.value = screen.map { c ->
             val state = when (val v = cache[c.key]) {
-                is Cached.Done -> EntryState.Done(v.result, v.compare, v.elapsedMs)
+                is Cached.Done -> EntryState.Done(v.result, v.compare, v.elapsedMs, v.details)
                 is Cached.Failed -> if (c.key in inFlight) EntryState.Pending else EntryState.Failed(v.reason)
                 null -> EntryState.Pending
             }

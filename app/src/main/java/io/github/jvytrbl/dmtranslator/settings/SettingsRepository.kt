@@ -28,6 +28,7 @@ data class AppSettings(
     val arabiziEnabled: Boolean = false,
     val backTranslationEnabled: Boolean = true,
     val compareEnabled: Boolean = false,
+    val quickMode: Boolean = true,
     val hasGeminiKey: Boolean = false,
     val hasGroqKey: Boolean = false,
 ) {
@@ -49,6 +50,7 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
             arabiziEnabled = p[ARABIZI] ?: false,
             backTranslationEnabled = p[BACK_TRANSLATION] ?: true,
             compareEnabled = p[COMPARE] ?: false,
+            quickMode = p[QUICK] ?: true,
             hasGeminiKey = p[GEMINI_KEY] != null,
             hasGroqKey = p[GROQ_KEY] != null,
         )
@@ -97,6 +99,8 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
 
     suspend fun setCompare(enabled: Boolean) = store.edit { it[COMPARE] = enabled }
 
+    suspend fun setQuickMode(enabled: Boolean) = store.edit { it[QUICK] = enabled }
+
     private fun keyPref(id: ProviderId) = if (id == ProviderId.GEMINI) GEMINI_KEY else GROQ_KEY
 
     enum class KeySaveResult { Saved, Empty, Invalid }
@@ -112,5 +116,6 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
         val ARABIZI = booleanPreferencesKey("arabizi_enabled")
         val BACK_TRANSLATION = booleanPreferencesKey("back_translation_enabled")
         val COMPARE = booleanPreferencesKey("compare_enabled")
+        val QUICK = booleanPreferencesKey("quick_mode")
     }
 }

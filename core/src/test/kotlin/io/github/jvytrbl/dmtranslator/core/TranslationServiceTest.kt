@@ -223,4 +223,13 @@ class TranslationServiceTest {
         val back = e.service.backTranslate(out) as BackTranslation.Checked
         assertTrue(back.partial)
     }
+
+    @Test fun `quick mode asks for no slang notes, full mode does not`() = runTest {
+        val e = Env(this)
+        e.gemini.succeed(items(item("m1", "It's gross here"))).succeed(items(item("m1", "It's gross here")))
+        e.service.translateIncoming(candidates(Fixtures.KHAYES), quick = true)
+        e.service.translateIncoming(candidates(Fixtures.KHAYES))
+        assertTrue(e.gemini.requests[0].systemPrompt.contains("SPEED MODE"))
+        assertFalse(e.gemini.requests[1].systemPrompt.contains("SPEED MODE"))
+    }
 }

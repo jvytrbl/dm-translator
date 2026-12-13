@@ -32,4 +32,5 @@ interface PanelActions {
     fun useReply()
     fun closeReply()
     fun openSettings()
+    fun requestDetails(key: String)
 }

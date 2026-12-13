@@ -5,6 +5,7 @@ import io.github.jvytrbl.dmtranslator.core.config.ValidationConfig
 import io.github.jvytrbl.dmtranslator.core.incoming.Cached
 import io.github.jvytrbl.dmtranslator.core.incoming.CompareBatch
 import io.github.jvytrbl.dmtranslator.core.incoming.CompareState
+import io.github.jvytrbl.dmtranslator.core.incoming.DetailsState
 import io.github.jvytrbl.dmtranslator.core.incoming.EntryState
 import io.github.jvytrbl.dmtranslator.core.incoming.IncomingFeed
 import io.github.jvytrbl.dmtranslator.core.incoming.TranslationCache
@@ -39,10 +40,15 @@ class IncomingFeedTest {
         var respond: (List<IncomingCandidate>) -> List<IncomingOutcome>? = { b -> b.map { ok(it) } }
         var gate: CompletableDeferred<Unit>? = null
         var compareRespond: (List<IncomingCandidate>) -> CompareBatch? = { b -> CompareBatch("Groq", b.map { ok(it, "other") }) }
+        val detailCalls = mutableListOf<String>()
+        var detailRespond: (IncomingCandidate) -> List<IncomingOutcome>? = { c ->
+            listOf(IncomingOutcome.Translated(c, ValidatedIncoming("m", "DIFFERENT WORDING", listOf("note: slang"), "neutral", null, emptySet())))
+        }
         val feed = IncomingFeed(
             scope.backgroundScope, cfg, now = { scope.testScheduler.currentTime },
             translate = { b -> calls += b.map { it.text }; gate?.await(); respond(b) },
             compare = { b -> compareCalls += b.map { it.text }; compareRespond(b) },
+            details = { c -> detailCalls += c.text; detailRespond(c) },
         )
     }
 
@@ -212,5 +218,63 @@ class IncomingFeedTest {
         assertNull(c["b"])
         assertEquals(2, c.size)
         assertTrue(c["a"] != null && c["c"] != null)
+    }
+
+    // --- quick mode, details, safety net ---
+
+    @Test fun `quick mode marks notes as not loaded and full mode as loaded`() = runTest {
+        val e = Env(this)
+        e.feed.quickMode = true
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(DetailsState.NOT_LOADED, (e.feed.entries.value.single().state as EntryState.Done).details)
+        val f = Env(this)
+        f.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(DetailsState.LOADED, (f.feed.entries.value.single().state as EntryState.Done).details)
+    }
+
+    @Test fun `details add the notes but keep the translation that was shown`() = runTest {
+        val e = Env(this)
+        e.feed.quickMode = true
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        val key = e.feed.entries.value.single().key
+        val before = (e.feed.entries.value.single().state as EntryState.Done).result.translation
+        e.feed.requestDetails(key)
+        e.feed.requestDetails(key)
+        runCurrent()
+        val done = e.feed.entries.value.single().state as EntryState.Done
+        assertEquals(DetailsState.LOADED, done.details)
+        assertEquals(before, done.result.translation)
+        assertEquals(listOf("note: slang"), done.result.slangNotes)
+        assertEquals(1, e.detailCalls.size)
+    }
+
+    @Test fun `failed details can be requested again`() = runTest {
+        val e = Env(this)
+        e.feed.quickMode = true
+        e.detailRespond = { null }
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        val key = e.feed.entries.value.single().key
+        e.feed.requestDetails(key)
+        runCurrent()
+        assertEquals(DetailsState.FAILED, (e.feed.entries.value.single().state as EntryState.Done).details)
+        e.detailRespond = { c -> listOf(ok(c)) }
+        e.feed.requestDetails(key)
+        runCurrent()
+        assertEquals(DetailsState.LOADED, (e.feed.entries.value.single().state as EntryState.Done).details)
+    }
+
+    @Test fun `an unexpected error never leaves messages stuck translating`() = runTest {
+        val e = Env(this, FeedConfig(failedRetryMs = 30_000))
+        e.respond = { error("boom") }
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(EntryState.Failed(FailureReason.Provider(ProviderError.UNEXPECTED)), e.feed.entries.value.single().state)
+        e.respond = { b -> b.map { ok(it) } }
+        advanceTimeBy(31_000)
+        assertTrue(e.feed.entries.value.single().state is EntryState.Done)
     }
 }

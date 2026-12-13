@@ -9,6 +9,8 @@ enum class ThinkingLevel { OFF, MINIMAL, LOW, MEDIUM, HIGH }
 enum class ProviderError {
     RATE_LIMITED, SERVER, AUTH, BAD_REQUEST, NOT_FOUND, NETWORK, TIMEOUT,
     EMPTY_RESPONSE, BLOCKED, MALFORMED_ENVELOPE, NOT_CONFIGURED,
+    /** Something failed inside the app itself; never shown with details. */
+    UNEXPECTED,
 }
 
 class LlmRequest(val systemPrompt: String, val userContent: String, val kind: ResponseKind) {

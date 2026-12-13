@@ -76,7 +76,7 @@ class ReplyTranslator(private val container: AppContainer) {
             ProviderError.SERVER -> OutgoingError.SERVER
             ProviderError.BLOCKED -> OutgoingError.BLOCKED
             ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
-            ProviderError.MALFORMED_ENVELOPE -> OutgoingError.OTHER
+            ProviderError.MALFORMED_ENVELOPE, ProviderError.UNEXPECTED -> OutgoingError.OTHER
         }
     }
 }

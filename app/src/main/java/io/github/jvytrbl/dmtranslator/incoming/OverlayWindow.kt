@@ -19,8 +19,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  * A TYPE_ACCESSIBILITY_OVERLAY window owned by the accessibility service (no SYSTEM_ALERT_WINDOW).
  * Not focusable, so the keyboard stays with Instagram and touches outside the window pass through.
  *
- * Expanded: a full-width bar whose bottom edge sits just above Instagram's message box
- * (so it rises with the keyboard). Collapsed: a small bubble the user can drag.
+ * Expanded: a full-width bar at the top of the chat's message list, just under the header, so it
+ * covers older messages and never the newest ones. Collapsed: a small bubble the user can drag.
  * Main thread only.
  */
 class OverlayWindow(private val service: AccessibilityService, content: @Composable () -> Unit) {
@@ -48,9 +48,9 @@ class OverlayWindow(private val service: AccessibilityService, content: @Composa
         setViewTreeLifecycleOwner(owner)
         setViewTreeSavedStateRegistryOwner(owner)
         setContent(content)
-        // The bar grows (reply card, "more"): keep its bottom edge on the anchor.
+        // The bubble's default spot depends on its measured size.
         addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (bottom - top != oldBottom - oldTop) applyLayout()
+            if (collapsed && bottom - top != oldBottom - oldTop) applyLayout()
         }
     }
 
@@ -68,7 +68,7 @@ class OverlayWindow(private val service: AccessibilityService, content: @Composa
         if (added && view.visibility != View.GONE) view.visibility = View.GONE
     }
 
-    /** [top]: the message box's top edge in screen pixels. */
+    /** [top]: the message list's top edge in screen pixels. */
     fun setAnchor(top: Int?, collapsed: Boolean) {
         if (top == anchorTop && collapsed == this.collapsed) return
         anchorTop = top
@@ -89,16 +89,16 @@ class OverlayWindow(private val service: AccessibilityService, content: @Composa
         if (!added) return
         val dm = service.resources.displayMetrics
         val gap = (GAP_DP * density).toInt()
-        val anchor = anchorTop ?: (dm.heightPixels * 0.8f).toInt()
+        val anchor = anchorTop ?: (dm.heightPixels * 0.11f).toInt()
         if (collapsed) {
             params.width = WindowManager.LayoutParams.WRAP_CONTENT
-            val size = view.height.takeIf { it > 0 } ?: (BUBBLE_DP * density).toInt()
+            val size = view.width.takeIf { it > 0 } ?: (BUBBLE_DP * density).toInt()
             params.x = bubbleX ?: (dm.widthPixels - size - gap)
-            params.y = bubbleY ?: (anchor - size - gap).coerceAtLeast(0)
+            params.y = bubbleY ?: (anchor + gap)
         } else {
             params.width = WindowManager.LayoutParams.MATCH_PARENT
             params.x = 0
-            params.y = (anchor - view.height - gap).coerceAtLeast(0)
+            params.y = anchor + gap / 2
         }
         runCatching { wm.updateViewLayout(view, params) }
     }

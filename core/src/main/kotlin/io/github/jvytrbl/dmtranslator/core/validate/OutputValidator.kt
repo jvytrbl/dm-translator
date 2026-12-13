@@ -36,6 +36,10 @@ class ValidatedIncoming internal constructor(
     override fun toString(): String = "ValidatedIncoming(id=$id, notes=${slangNotes.size}, tone=${tone != null}, ambiguous=$ambiguous, flags=$flags)"
 }
 
+/** Both inputs are validated, so the combination is too: the quick translation plus the detailed notes. */
+internal fun ValidatedIncoming.withNotesFrom(details: ValidatedIncoming): ValidatedIncoming =
+    ValidatedIncoming(id, translation, details.slangNotes, tone, alternative, flags)
+
 /** Only [OutputValidator] can construct this. */
 class ValidatedOutgoing internal constructor(val text: String, val flags: Set<SoftFlag>) {
     override fun toString(): String = "ValidatedOutgoing(len=${text.length}, flags=$flags)"
