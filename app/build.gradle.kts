@@ -5,6 +5,21 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+/**
+ * Version: from -PdmtVersion=1.2.3 (the release workflow passes the tag), else the local default.
+ * versionCode = major*1_000_000 + minor*1_000 + patch, so every tag sorts above the previous one.
+ */
+val appVersion: String = providers.gradleProperty("dmtVersion").orNull ?: "0.4.0"
+val appVersionCode: Int = run {
+    val m = Regex("""^(\d+)\.(\d{1,3})\.(\d{1,3})$""").matchEntire(appVersion)
+        ?: error("dmtVersion must look like 1.2.3, got '$appVersion'")
+    val (major, minor, patch) = m.destructured
+    major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt()
+}
+
+/** Release signing comes only from the CI environment; the keystore is never in the repo. */
+val releaseKeystore: String? = providers.environmentVariable("DMT_KEYSTORE_PATH").orNull
+
 android {
     namespace = "io.github.jvytrbl.dmtranslator"
     compileSdk {
@@ -17,12 +32,24 @@ android {
         applicationId = "io.github.jvytrbl.dmtranslator"
         minSdk = 29
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.3.3"
+        versionCode = appVersionCode
+        versionName = appVersion
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

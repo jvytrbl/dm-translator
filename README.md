@@ -1,0 +1,153 @@
+# DM Translator
+
+A personal Android app (sideloaded, not on the Play Store) that helps with Instagram DMs in
+Gulf/Saudi Arabic and Simplified Chinese:
+
+- **Friends' messages → English.** A slim bar at the top of an Instagram chat shows each Arabic or
+  Chinese message in English, with tone, an amber `?` when the meaning is unclear, and slang notes
+  on tap.
+- **Your reply → Gulf Arabic / 中文.** Type in English, tap **Translate** on the bar, check
+  "This says: …", tap **Use it**. Your draft is replaced; **you** press Send.
+
+Translations come from Google Gemini (default) or Groq, using your own API keys.
+
+## Privacy
+
+- Message text is sent only to the provider you configured (and to the other provider if you saved
+  its key, as a fallback). Free API tiers may use submitted text to improve their products.
+- Nothing is written to disk except your settings and your API keys, which are encrypted with the
+  Android Keystore. Translations are kept in memory only.
+- The accessibility service reads text in Instagram only. Its only action is replacing the text in
+  Instagram's message box when you tap **Use it**. It never sends, taps or takes screenshots.
+
+---
+
+## Install and update with Obtainium
+
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium) on the phone.
+2. Obtainium → **Add app** → paste `https://github.com/jvytrbl/dm-translator` → **Add**.
+3. Tap **Install**. Later, when a new release appears, tap **Update**.
+
+> **Switching from a test build:** test builds were signed with a different key, so Android
+> refuses to update them. Uninstall the old DM Translator once, then install from Obtainium.
+> You'll need to redo the phone setup below once.
+
+### If Play Protect blocks the install
+
+Play Protect can block sideloaded apps that use an accessibility service ("App blocked").
+Play Store → profile picture → **Play Protect** → ⚙ → turn off **Scan apps with Play Protect**,
+install or update, then **turn it back on**.
+
+## Phone setup (once)
+
+1. Open DM Translator → enter your **Gemini API key** → **Save**. Optional: a **Groq** key as a
+   fallback. Tap **Test connection**.
+2. **Allow restricted settings** (Android 13+): Settings → Apps → DM Translator → **⋮** (top right)
+   → **Allow restricted settings**. (The ⋮ appears after you've tried to turn on the service once.)
+3. **Turn on the service:** Settings → Accessibility → DM Translator → on.
+
+The app's Setup section shows a ✓ for each step.
+
+## Using it
+
+| On the bar | What it does |
+|---|---|
+| ‹ › | Step through the last 10 messages; a new message jumps back to the newest |
+| ⌃ more | Slang notes for this message (fetched on tap in quick mode) |
+| `? or "…"` | The meaning is unclear; this is the other possible reading |
+| Translate | Translate the reply you typed in Instagram's message box |
+| ⏸ / — | Pause translating / shrink to a draggable 文 bubble |
+
+Settings: primary provider, model IDs, Gemini thinking level, Arabizi detection, "Check my
+replies" (back-translation), second opinion on unclear messages, quick mode.
+
+The **→ Gulf Arabic / → 中文** entries also appear in the text-selection menu of apps that allow it
+(e.g. Chrome). Instagram's own menu doesn't show them, which is why the bar has a Translate button.
+
+---
+
+## One-time release setup (Windows)
+
+Every release must be signed with **the same key**, or Android won't install updates. You create
+the key once on your laptop; it never goes into the repository.
+
+### 1. Get `keytool`
+
+`keytool` comes with Java. If `keytool -help` doesn't work in PowerShell, either:
+
+- use Android Studio's copy: `& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe"`
+  in place of `keytool` below, or
+- install a JDK: `winget install EclipseAdoptium.Temurin.17.JDK`, then open a new PowerShell window.
+
+### 2. Create the keystore
+
+```powershell
+keytool -genkeypair -v -keystore "$HOME\dm-translator-release.jks" -storetype PKCS12 -alias dmtranslator -keyalg RSA -keysize 4096 -validity 36500
+```
+
+It asks for a password (choose a strong one and write it down) and some name fields (anything is
+fine; your name or just "DM Translator"). With PKCS12 the key password is the same as the store
+password.
+
+**Back up `dm-translator-release.jks` and the password** somewhere safe (e.g. a password manager).
+If you lose them, you can't publish updates that install over the existing app.
+
+### 3. Copy the keystore as base64
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\dm-translator-release.jks")) | Set-Clipboard
+```
+
+This puts a long line of text on your clipboard.
+
+### 4. Add four GitHub secrets
+
+GitHub → the repository → **Settings** → **Secrets and variables** → **Actions** →
+**New repository secret**, four times:
+
+| Name | Value |
+|---|---|
+| `KEYSTORE_BASE64` | paste the clipboard from step 3 |
+| `KEYSTORE_PASSWORD` | the password from step 2 |
+| `KEY_ALIAS` | `dmtranslator` |
+| `KEY_PASSWORD` | the same password as `KEYSTORE_PASSWORD` |
+
+Never paste these anywhere else (not in chats, issues or commits).
+
+## Publishing a release
+
+Push a tag that looks like `v1.2.3`; GitHub Actions does the rest:
+
+```powershell
+git tag v0.4.1
+git push origin v0.4.1
+```
+
+The **Release** workflow runs the unit tests, builds a signed APK named
+`dm-translator-<version>.apk` and publishes it as a GitHub Release. Obtainium picks it up.
+
+- `versionName` comes from the tag; `versionCode` = major × 1,000,000 + minor × 1,000 + patch, so
+  each new tag must be higher than the last.
+- The golden-set evaluation is never run in GitHub Actions.
+
+---
+
+## Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| Workflow fails at "Decode keystore" | A secret is missing or misnamed; check the four names exactly |
+| Workflow fails at "Build signed release APK" | Wrong password or alias; `KEY_ALIAS` must match the `-alias` you used |
+| Obtainium: "no releases found" | No tag has been pushed yet, or the workflow failed (repository → **Actions**) |
+| "App not installed" / package conflict | An old build signed with another key is installed; uninstall it once |
+| The bar doesn't appear | Check the service is still on (updates can switch it off); the bar shows only on chat screens |
+| Messages stop being detected after an Instagram update | Instagram changed its screen layout; open an issue with a screenshot |
+| "Free-tier limit reached" / 429 | Wait a minute; add a Groq key as fallback; keep quick mode on |
+| "The API key was rejected" | Re-enter the key in settings and run **Test connection** |
+| Translations are slow | The time per message shows on the bar; try Groq as primary provider |
+
+## Development
+
+- Modules: `:core` (pure Kotlin: sanitizing, prompts, providers, validation, feed logic; all unit
+  tests) and `:app` (Android UI, accessibility service, overlay).
+- `.\gradlew :core:test` runs the tests; `.\gradlew assembleDebug` builds a debug APK.
