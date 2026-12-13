@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.contentDescription
@@ -131,7 +132,7 @@ private fun WeekBars(days: List<DayUsage>, today: LocalDate, order: List<Provide
             val alpha = if (i == 6) 1f else 0.45f
             parts.filter { it.second > 0 }.forEach { (p, v) ->
                 val h = (v.toFloat() / max) * size.height
-                drawRect(p.tint().copy(alpha = alpha), Offset(i * (w + gap), y - h), Size(w, (h - seam).coerceAtLeast(1f)))
+                drawRoundRect(p.tint().copy(alpha = alpha), Offset(i * (w + gap), y - h), Size(w, (h - seam).coerceAtLeast(1f)), CornerRadius(3.dp.toPx()))
                 y -= h
             }
         }

@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -42,7 +44,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.PathData
@@ -82,7 +85,7 @@ private val SheenBrush = Brush.radialGradient(
 @Composable
 fun Glass(
     modifier: Modifier = Modifier,
-    shape: Shape = Dm.Cut,
+    shape: Shape = Dm.Shape,
     tint: Color = Dm.Glass,
     frosted: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
@@ -172,12 +175,12 @@ object DmIcons {
 
 // ---------- Small pieces ----------
 
-/** The translator's colour, as a small cut square. Dashed outline when not connected. */
+/** The translator's colour, as a small round dot. Dashed outline when not connected. */
 @Composable
 fun ProviderDot(id: ProviderId?, connected: Boolean = true, size: Dp = 8.dp) {
-    val m = Modifier.size(size).clip(Dm.CutDot)
+    val m = Modifier.size(size).clip(Dm.ShapeDot)
     if (id != null && connected) Box(m.background(id.tint()))
-    else Box(m.border(1.dp, Dm.Muted, Dm.CutDot))
+    else Box(m.border(1.dp, Dm.Muted, Dm.ShapeDot))
 }
 
 enum class TagKind { Plain, Warn, Bad }
@@ -189,7 +192,7 @@ fun Tag(text: String, kind: TagKind) {
         TagKind.Warn -> Dm.Amber to Dm.Amber.copy(alpha = 0.12f)
         TagKind.Bad -> Dm.Red to Dm.Red.copy(alpha = 0.14f)
     }
-    Text(text, style = DmType.Tag, color = fg, modifier = Modifier.clip(Dm.CutTag).background(bg).padding(horizontal = 7.dp, vertical = 4.dp))
+    Text(text, style = DmType.Tag, color = fg, modifier = Modifier.clip(Dm.ShapeTag).background(bg).padding(horizontal = 7.dp, vertical = 4.dp))
 }
 
 /** A quiet label above a group, with an optional right-hand note. */
@@ -218,7 +221,7 @@ fun Brand() {
 @Composable
 fun BackRow(label: String, onBack: () -> Unit) {
     Row(
-        Modifier.padding(top = 10.dp, bottom = 22.dp).clip(Dm.CutInner).clickable(onClickLabel = "Back", onClick = onBack).padding(end = 10.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.padding(top = 10.dp, bottom = 22.dp).clip(Dm.ShapeInner).clickable(onClickLabel = "Back", onClick = onBack).padding(end = 10.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(DmIcons.Back, null, tint = Dm.Muted, modifier = Modifier.size(20.dp))
@@ -242,11 +245,12 @@ fun Meter(
     Canvas(modifier.fillMaxWidth().height(thickness + 6.dp)) {
         val h = thickness.toPx()
         val top = (size.height - h) / 2
-        drawRect(Dm.Track, Offset(0f, top), Size(size.width, h))
+        val r = CornerRadius(h / 2)
+        drawRoundRect(Dm.Track, Offset(0f, top), Size(size.width, h), r)
         val w = size.width * fraction.coerceIn(0f, 1f)
         if (cooling) {
-            drawRect(Dm.Red.copy(alpha = 0.35f), Offset(0f, top), Size(w, h))
-            clipRect(0f, top, w, top + h) {
+            drawRoundRect(Dm.Red.copy(alpha = 0.35f), Offset(0f, top), Size(w, h), r)
+            clipPath(Path().apply { addRoundRect(RoundRect(0f, top, w, top + h, r)) }) {
                 val step = 6.dp.toPx()
                 var x = -h
                 while (x < w + h) {
@@ -255,7 +259,7 @@ fun Meter(
                 }
             }
         } else if (w > 0f) {
-            drawRect(color, Offset(0f, top), Size(w, h))
+            drawRoundRect(color, Offset(0f, top), Size(w, h), r)
         }
         if (warnTick != null) {
             val x = size.width * warnTick
@@ -264,15 +268,15 @@ fun Meter(
     }
 }
 
-/** On/off switch: cut corners, a glass knob that slides. */
+/** On/off switch: rounded track, a glass knob that slides. */
 @Composable
 fun DmSwitch(on: Boolean) {
     val x by animateDpAsState(if (on) 17.dp else 3.dp, tween(220, easing = EaseOut), label = "knob")
-    Box(Modifier.size(48.dp, 28.dp).clip(CutCornerShape(6.dp)).background(if (on) Dm.Accent else Dm.Track)) {
+    Box(Modifier.size(48.dp, 28.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Dm.Accent else Dm.Track)) {
         Box(
-            Modifier.offset { IntOffset(x.roundToPx(), 3.dp.roundToPx()) }.size(28.dp, 22.dp).clip(CutCornerShape(4.dp))
+            Modifier.offset { IntOffset(x.roundToPx(), 3.dp.roundToPx()) }.size(28.dp, 22.dp).clip(RoundedCornerShape(11.dp))
                 .background(if (on) Color.White.copy(alpha = 0.62f) else Dm.Muted.copy(alpha = 0.9f))
-                .border(0.75.dp, RimBrush, CutCornerShape(4.dp)),
+                .border(0.75.dp, RimBrush, RoundedCornerShape(11.dp)),
         )
     }
 }
@@ -329,7 +333,7 @@ fun QuietButton(text: String, onClick: () -> Unit, color: Color = Dm.Muted) {
         text,
         style = DmType.Button,
         color = color,
-        modifier = Modifier.clip(Dm.CutInner).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 12.dp),
+        modifier = Modifier.clip(Dm.ShapeInner).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 12.dp),
     )
 }
 
@@ -340,9 +344,9 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
         Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEach { o ->
                 val on = o == selected
-                val item = Modifier.weight(1f).clip(Dm.CutInner)
+                val item = Modifier.weight(1f).clip(Dm.ShapeInner)
                     .selectable(on, role = Role.RadioButton) { onSelect(o) }
-                    .let { if (on) it.background(Dm.GlassAccent).border(0.75.dp, RimBrush, Dm.CutInner) else it }
+                    .let { if (on) it.background(Dm.GlassAccent).border(0.75.dp, RimBrush, Dm.ShapeInner) else it }
                 Box(item.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
                     Text(label(o), style = DmType.Small.copy(fontWeight = DmType.Item.fontWeight), color = if (on) Dm.Text else Dm.Muted, maxLines = 1)
                 }
@@ -355,12 +359,13 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
 @Composable
 fun StackedMeter(parts: List<Pair<Color, Float>>, modifier: Modifier = Modifier) {
     Canvas(modifier.fillMaxWidth().height(6.dp)) {
-        drawRect(Dm.Track)
+        val r = CornerRadius(size.height / 2)
+        drawRoundRect(Dm.Track, cornerRadius = r)
         val gap = 2.dp.toPx()
         var x = 0f
         parts.filter { it.second > 0f }.forEach { (c, f) ->
             val w = (size.width * f).coerceAtLeast(2.dp.toPx()).coerceAtMost(size.width - x)
-            if (w > 0f) drawRect(c, Offset(x, 0f), Size(w, size.height))
+            if (w > 0f) drawRoundRect(c, Offset(x, 0f), Size(w, size.height), r)
             x += w + gap
         }
     }

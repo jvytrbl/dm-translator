@@ -1,6 +1,7 @@
 package io.github.jvytrbl.dmtranslator.ui.theme
 
-import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -17,7 +18,7 @@ import io.github.jvytrbl.dmtranslator.R
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 
 /**
- * Design tokens for the main app (Minimal + Liquid Glass, cut corners, always dark).
+ * Design tokens for the main app (Minimal + Liquid Glass, round corners, always dark).
  * The floating overlay keeps [DmTranslatorTheme]; nothing here is used by it.
  */
 object Dm {
@@ -47,14 +48,14 @@ object Dm {
     val GlassAccent = Lilac.copy(alpha = 0.2f)
     val GlassMenu = Color(0xFF212126).copy(alpha = 0.74f)
 
-    // Cut corners: outer 8, inner 5, bars nearly square.
-    val Cut = CutCornerShape(8.dp)
-    val CutInner = CutCornerShape(5.dp)
-    val CutBar = CutCornerShape(10.dp)
-    val CutTab = CutCornerShape(7.dp)
-    val CutTag = CutCornerShape(3.dp)
-    val CutDot = CutCornerShape(2.dp)
-    val CutLine = CutCornerShape(1.dp)
+    // Round corners. Inner shapes are the outer radius minus the padding between them,
+    // so curves stay parallel (tab bar 24 with 5 padding, tab 19).
+    val Shape = RoundedCornerShape(18.dp)
+    val ShapeInner = RoundedCornerShape(14.dp)
+    val ShapeBar = RoundedCornerShape(24.dp)
+    val ShapeTab = RoundedCornerShape(19.dp)
+    val ShapeTag = RoundedCornerShape(8.dp)
+    val ShapeDot = CircleShape
 
     val Sans = FontFamily(
         Font(R.font.instrument_sans_regular, FontWeight.Normal),

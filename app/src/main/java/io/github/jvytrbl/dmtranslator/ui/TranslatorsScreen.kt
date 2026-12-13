@@ -157,7 +157,7 @@ private fun MainPicker(s: AppSettings, quota: Map<ProviderId, ProviderQuota>, no
                 onDismissRequest = { open = false },
                 properties = PopupProperties(focusable = true),
             ) {
-                Glass(Modifier.width(with(density) { size.width.toDp() }), shape = Dm.CutBar, tint = Dm.GlassMenu, frosted = true) {
+                Glass(Modifier.width(with(density) { size.width.toDp() }), shape = Dm.ShapeBar, tint = Dm.GlassMenu, frosted = true) {
                     Column(Modifier.padding(6.dp)) {
                         ProviderId.entries.forEach { id ->
                             val enabled = id == ProviderId.GEMINI || s.ready(id)
@@ -168,8 +168,8 @@ private fun MainPicker(s: AppSettings, quota: Map<ProviderId, ProviderQuota>, no
                                 else -> statusLine(id, quota[id], now)
                             }
                             Row(
-                                Modifier.fillMaxWidth().clip(Dm.CutTab)
-                                    .let { if (selected) it.background(Dm.Accent.copy(alpha = 0.16f)).border(0.75.dp, MenuRim, Dm.CutTab) else it }
+                                Modifier.fillMaxWidth().clip(Dm.ShapeTab)
+                                    .let { if (selected) it.background(Dm.Accent.copy(alpha = 0.16f)).border(0.75.dp, MenuRim, Dm.ShapeTab) else it }
                                     .selectable(selected, enabled = enabled, role = Role.RadioButton) { onPick(id); open = false }
                                     .alpha(if (enabled) 1f else 0.45f)
                                     .padding(horizontal = 12.dp, vertical = 13.dp),
@@ -225,7 +225,7 @@ fun ProviderPage(id: ProviderId, s: AppSettings, vm: SettingsViewModel, onBack: 
     OutlinedSecureTextField(
         state = input,
         label = { Text(if (s.hasKey(id)) "Replace key" else "Paste key") },
-        shape = Dm.Cut,
+        shape = Dm.Shape,
         colors = fieldColors(),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -250,7 +250,7 @@ fun ProviderPage(id: ProviderId, s: AppSettings, vm: SettingsViewModel, onBack: 
             onValueChange = { value = it },
             placeholder = { Text("Pick one with Check connection") },
             singleLine = true,
-            shape = Dm.Cut,
+            shape = Dm.Shape,
             colors = fieldColors(),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
             modifier = Modifier.fillMaxWidth(),
@@ -354,7 +354,7 @@ private fun Report(r: ConnectionReport, showName: Boolean, useModel: (String) ->
                         id,
                         style = DmType.Small,
                         color = Dm.Accent,
-                        modifier = Modifier.fillMaxWidth().clip(Dm.CutInner).clickable { useModel(id) }.padding(start = 22.dp, top = 6.dp, bottom = 6.dp),
+                        modifier = Modifier.fillMaxWidth().clip(Dm.ShapeInner).clickable { useModel(id) }.padding(start = 22.dp, top = 6.dp, bottom = 6.dp),
                     )
                 }
             }

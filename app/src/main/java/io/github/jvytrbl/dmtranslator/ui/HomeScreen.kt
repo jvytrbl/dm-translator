@@ -56,7 +56,7 @@ fun HomeScreen(s: AppSettings, vm: SettingsViewModel, nav: Nav) {
     }
     ProviderId.entries.filterNot { s.hasKey(it) }.forEach { id ->
         Row(
-            Modifier.fillMaxWidth().clip(Dm.CutInner).clickable { nav.openProvider(id) }.padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().clip(Dm.ShapeInner).clickable { nav.openProvider(id) }.padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProviderDot(id, connected = false)
@@ -135,8 +135,8 @@ private fun StatusHeader(
         Spacer(Modifier.width(10.dp))
         Box(
             Modifier.padding(top = 8.dp).size(9.dp)
-                .shadow(8.dp, Dm.CutDot, ambientColor = st.color, spotColor = st.color)
-                .clip(Dm.CutDot).background(st.color),
+                .shadow(8.dp, Dm.ShapeDot, ambientColor = st.color, spotColor = st.color)
+                .clip(Dm.ShapeDot).background(st.color),
         )
     }
     Text(
@@ -156,7 +156,7 @@ private fun LimitItem(id: ProviderId, q: ProviderQuota?, now: Long, main: Boolea
     val left = quota.requestsLeftNow(now)
     val tokens = quota.tokensLeftNow(now)
 
-    Column(Modifier.fillMaxWidth().clip(Dm.CutInner).clickable(onClick = onClick).padding(bottom = 22.dp)) {
+    Column(Modifier.fillMaxWidth().clip(Dm.ShapeInner).clickable(onClick = onClick).padding(bottom = 22.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProviderDot(id)
             Spacer(Modifier.width(9.dp))

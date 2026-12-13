@@ -139,7 +139,7 @@ fun AppShell(vm: SettingsViewModel) {
                 snackbar,
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 22.dp, end = 22.dp, bottom = 92.dp),
             ) { data ->
-                Snackbar(data, shape = Dm.Cut, containerColor = Dm.GlassMenu.copy(alpha = 0.96f), contentColor = Dm.Text)
+                Snackbar(data, shape = Dm.Shape, containerColor = Dm.GlassMenu.copy(alpha = 0.96f), contentColor = Dm.Text)
             }
             TabBar(
                 current = tab,
@@ -155,14 +155,14 @@ private val ActiveRim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0
 /** Floating frosted bar. The active tab widens and shows its name. */
 @Composable
 private fun TabBar(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
-    Glass(modifier.fillMaxWidth(), shape = Dm.CutBar, frosted = true) {
+    Glass(modifier.fillMaxWidth(), shape = Dm.ShapeBar, frosted = true) {
         Row(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Tab.entries.forEach { t ->
                 val on = t == current
                 val weight by animateFloatAsState(if (on) 2f else 1f, tween(260, easing = EaseOut), label = "tab")
-                val base = Modifier.weight(weight).clip(Dm.CutTab)
+                val base = Modifier.weight(weight).clip(Dm.ShapeTab)
                     .selectable(on, role = Role.Tab) { onSelect(t) }
-                    .let { if (on) it.background(Dm.GlassAccent).border(0.75.dp, ActiveRim, Dm.CutTab) else it }
+                    .let { if (on) it.background(Dm.GlassAccent).border(0.75.dp, ActiveRim, Dm.ShapeTab) else it }
                 Row(base.padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(t.icon, contentDescription = if (on) null else t.label, tint = if (on) Dm.Text else Dm.Muted, modifier = Modifier.size(21.dp))
                     if (on) {

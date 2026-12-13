@@ -1,0 +1,22 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts/more.css"><style>
+*{box-sizing:border-box;margin:0}body{background:#08080a;padding:24px;font-family:"Instrument Sans";color:#edeef2}
+.row{display:flex;gap:22px}.col{width:300px;padding:22px;border-radius:24px;background:radial-gradient(80% 40% at 100% 0,#563e7b88,transparent 70%),radial-gradient(70% 40% at 0 0,#0b4e6c80,transparent 70%),#0c0c0f}
+h2{font:500 22px "Instrument Sans";margin-bottom:4px}p.s{font-size:13px;color:#8a8b94;margin-bottom:20px}
+.g{background:#f2f0fa13;box-shadow:inset 0 1px .5px #fff6,inset 0 0 0 .5px #ffffff26}
+.pick{padding:13px 15px;margin-bottom:14px}.pick small{display:block;font-size:11px;color:#8a8b94;margin-bottom:5px}.pick b{font:500 17px "Instrument Sans";display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;background:#6bc3f4}
+.btn{padding:14px;text-align:center;font:500 14px "Instrument Sans";background:#c0a2f533;margin-bottom:14px}
+.bar{height:6px;background:#212126;margin:6px 0 16px;position:relative}.bar i{position:absolute;inset:0 30% 0 0;background:#6bc3f4}
+.tags{display:flex;gap:6px;margin-bottom:16px}.tag{font:500 11px "Instrument Sans";padding:4px 8px}.ok{background:#ffffff10;color:#8a8b94}.al{background:#f0be671f;color:#f0be67}.rs{background:#ea726b24;color:#ea726b}
+.sw{width:48px;height:28px;background:#c0a2f5;position:relative;margin-bottom:16px}.sw::after{content:"";position:absolute;right:3px;top:3px;width:28px;height:22px;background:#ffffffa0}
+.tabs{display:flex;gap:4px;padding:5px}.tab{flex:1;padding:11px 0;text-align:center;font-size:12px;color:#8a8b94}.tab.on{flex:2;background:#c0a2f533;color:#edeef2;box-shadow:inset 0 1px .5px #fff6}
+.a .pick,.a .btn{border-radius:12px}.a .tabs{border-radius:16px}.a .tab{border-radius:11px}.a .bar,.a .bar i{border-radius:3px}.a .tag{border-radius:6px}.a .sw{border-radius:9px}.a .sw::after{border-radius:7px}.a .dot{border-radius:3px}
+.b .pick,.b .btn{border-radius:18px}.b .tabs{border-radius:24px}.b .tab{border-radius:19px}.b .bar,.b .bar i{border-radius:3px}.b .tag{border-radius:8px}.b .sw{border-radius:14px}.b .sw::after{border-radius:11px}.b .dot{border-radius:50%}
+.c .pick,.c .btn{border-radius:28px}.c .tabs{border-radius:999px}.c .tab{border-radius:999px}.c .bar,.c .bar i{border-radius:99px}.c .tag{border-radius:99px}.c .sw{border-radius:99px}.c .sw::after{border-radius:99px}.c .dot{border-radius:50%}
+</style></head><body><div class="row">
+<script>
+const body=`<div class="pick g"><small>Main translator</small><b><span class="dot"></span>Groq</b></div><div class="btn g">Check all connections</div>
+<div class="bar"><i></i></div><div class="tags"><span class="tag ok">OK</span><span class="tag al">Almost</span><span class="tag rs">Resting</span></div><div class="sw"></div>
+<div class="tabs g"><div class="tab on">Home</div><div class="tab">◇</div><div class="tab">◇</div><div class="tab">◇</div></div>`;
+[['a','A · Soft','Small curve, 12px. Still neat and tidy.'],['b','B · Round','Clearly round, 18px. Like the first glass draft.'],['c','C · Pill','Fully rounded ends. Most like Apple Liquid Glass.']].forEach(([k,t,s])=>document.write(`<div class="col ${k}"><h2>${t}</h2><p class="s">${s}</p>${body}</div>`));
+</script></div></body></html>
