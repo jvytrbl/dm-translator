@@ -83,7 +83,6 @@ fun SettingsScreen(vm: SettingsViewModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SetupSection(s)
-            ProbeSection()
             KeyCard(ProviderId.GEMINI, s.hasGeminiKey, required = true, vm)
             KeyCard(ProviderId.GROQ, s.hasGroqKey, required = false, vm)
             ProviderCard(s, vm)
@@ -208,6 +207,18 @@ private fun BehaviourCard(s: AppSettings, vm: SettingsViewModel) {
                 Text("After translating your reply, translate it back to English so you can see what it says. Uses one extra request.", style = MaterialTheme.typography.bodySmall)
             }
             Switch(checked = s.backTranslationEnabled, onCheckedChange = vm::setBackTranslation)
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Second opinion on unclear messages", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "When a message is marked \"?\", also ask the other provider and show both answers side by side. " +
+                        "Needs both keys and uses one extra request per unclear message, so your free quota runs out faster.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(checked = s.compareEnabled, onCheckedChange = vm::setCompare)
         }
     }
 }

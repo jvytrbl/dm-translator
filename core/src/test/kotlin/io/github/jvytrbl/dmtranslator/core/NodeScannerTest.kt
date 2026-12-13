@@ -95,4 +95,19 @@ class NodeScannerTest {
         assertEquals(2, s.rawWithScript)
         assertEquals(1, s.arabic)
     }
+
+    @Test fun `a label that wraps visible text is not listed twice`() {
+        val root = N(kids = listOf(N(text = "خايس هنا", contentDescription = "Shoraint: خايس هنا"), N(text = "Gogogo")))
+        assertEquals(listOf("خايس هنا", "Gogogo"), scanner.scan(root).messageTexts())
+    }
+
+    @Test fun `a label with no matching visible text is kept`() {
+        val root = N(kids = listOf(N(contentDescription = "صورة من صديقك"), N(text = "Gogogo")))
+        assertEquals(listOf("صورة من صديقك", "Gogogo"), scanner.scan(root).messageTexts())
+    }
+
+    @Test fun `tiny visible strings do not knock out labels`() {
+        val root = N(kids = listOf(N(text = "·"), N(text = "a"), N(contentDescription = "رسالة صوتية · a")))
+        assertEquals(listOf("·", "a", "رسالة صوتية · a"), scanner.scan(root).messageTexts())
+    }
 }

@@ -61,6 +61,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setBackTranslation(enabled: Boolean) = viewModelScope.launch { container.settings.setBackTranslation(enabled) }
 
+    fun setCompare(enabled: Boolean) = viewModelScope.launch { container.settings.setCompare(enabled) }
+
     fun testConnection() {
         if (_test.value == TestState.Running) return
         _test.value = TestState.Running

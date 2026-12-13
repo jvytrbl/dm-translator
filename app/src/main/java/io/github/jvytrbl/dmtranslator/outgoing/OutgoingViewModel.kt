@@ -32,49 +32,32 @@ sealed interface OutgoingUiState {
     data class Error(val error: OutgoingError, val maxChars: Int? = null) : OutgoingUiState
 }
 
-/** Runs once per selection; survives rotation, so a turn of the phone never re-sends the request. */
-class OutgoingViewModel(
-    private val container: AppContainer,
-    private val text: String?,
-    private val target: TargetLang,
-) : ViewModel() {
+/** Translate + optional back-translation, shared by the selection-menu card and the Instagram panel. */
+class ReplyTranslator(private val container: AppContainer) {
 
-    private val _state = MutableStateFlow<OutgoingUiState>(OutgoingUiState.Working)
-    val state: StateFlow<OutgoingUiState> = _state.asStateFlow()
-
-    init {
-        viewModelScope.launch { run() }
-    }
-
-    private suspend fun run() {
+    suspend fun run(text: String?, target: TargetLang, emit: (OutgoingUiState) -> Unit) {
+        emit(OutgoingUiState.Working)
         val service = container.translationService()
         if (service == null) {
-            _state.value = OutgoingUiState.Error(OutgoingError.NO_KEY)
+            emit(OutgoingUiState.Error(OutgoingError.NO_KEY))
             return
         }
         val translation = when (val out = service.translateOutgoing(text, target)) {
             is OutgoingOutcome.Translated -> out.result
-            OutgoingOutcome.InputRejected.Empty -> return fail(OutgoingError.EMPTY)
-            is OutgoingOutcome.InputRejected.TooLong -> {
-                _state.value = OutgoingUiState.Error(OutgoingError.TOO_LONG, out.maxChars)
-                return
-            }
-            is OutgoingOutcome.Failed -> return fail(out.reason.toError())
+            OutgoingOutcome.InputRejected.Empty -> return emit(OutgoingUiState.Error(OutgoingError.EMPTY))
+            is OutgoingOutcome.InputRejected.TooLong -> return emit(OutgoingUiState.Error(OutgoingError.TOO_LONG, out.maxChars))
+            is OutgoingOutcome.Failed -> return emit(OutgoingUiState.Error(out.reason.toError()))
         }
         if (!container.settings.current().backTranslationEnabled) {
-            _state.value = OutgoingUiState.Ready(translation, BackState.Off)
+            emit(OutgoingUiState.Ready(translation, BackState.Off))
             return
         }
-        _state.value = OutgoingUiState.Ready(translation, BackState.Checking)
+        emit(OutgoingUiState.Ready(translation, BackState.Checking))
         val back = when (val b = service.backTranslate(translation)) {
             is BackTranslation.Checked -> BackState.Checked(b)
             is BackTranslation.Unavailable -> BackState.Unavailable
         }
-        _state.value = OutgoingUiState.Ready(translation, back)
-    }
-
-    private fun fail(error: OutgoingError) {
-        _state.value = OutgoingUiState.Error(error)
+        emit(OutgoingUiState.Ready(translation, back))
     }
 
     private fun FailureReason.toError(): OutgoingError = when (this) {
@@ -88,5 +71,16 @@ class OutgoingViewModel(
             ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
             ProviderError.MALFORMED_ENVELOPE -> OutgoingError.OTHER
         }
+    }
+}
+
+/** Runs once per selection; survives rotation, so a turn of the phone never re-sends the request. */
+class OutgoingViewModel(container: AppContainer, text: String?, target: TargetLang) : ViewModel() {
+
+    private val _state = MutableStateFlow<OutgoingUiState>(OutgoingUiState.Working)
+    val state: StateFlow<OutgoingUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch { ReplyTranslator(container).run(text, target) { _state.value = it } }
     }
 }

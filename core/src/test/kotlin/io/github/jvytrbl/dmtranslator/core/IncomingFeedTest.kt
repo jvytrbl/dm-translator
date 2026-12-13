@@ -1,0 +1,182 @@
+package io.github.jvytrbl.dmtranslator.core
+
+import io.github.jvytrbl.dmtranslator.core.config.FeedConfig
+import io.github.jvytrbl.dmtranslator.core.config.ValidationConfig
+import io.github.jvytrbl.dmtranslator.core.incoming.Cached
+import io.github.jvytrbl.dmtranslator.core.incoming.CompareBatch
+import io.github.jvytrbl.dmtranslator.core.incoming.CompareState
+import io.github.jvytrbl.dmtranslator.core.incoming.EntryState
+import io.github.jvytrbl.dmtranslator.core.incoming.IncomingFeed
+import io.github.jvytrbl.dmtranslator.core.incoming.TranslationCache
+import io.github.jvytrbl.dmtranslator.core.input.IncomingCandidate
+import io.github.jvytrbl.dmtranslator.core.input.InputPipeline
+import io.github.jvytrbl.dmtranslator.core.translate.FailureReason
+import io.github.jvytrbl.dmtranslator.core.translate.IncomingOutcome
+import io.github.jvytrbl.dmtranslator.core.translate.ProviderError
+import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
+import io.github.jvytrbl.dmtranslator.core.validate.ValidatedIncoming
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IncomingFeedTest {
+    private val pipeline = InputPipeline(ValidationConfig())
+
+    private fun cands(vararg t: String) = pipeline.prepareIncoming(t.toList(), arabiziEnabled = false)
+
+    private fun ok(c: IncomingCandidate, translation: String = "T:" + c.text.length, alt: String? = null) =
+        IncomingOutcome.Translated(c, ValidatedIncoming("m", translation, emptyList(), "neutral", alt, emptySet()))
+
+    private inner class Env(scope: TestScope, cfg: FeedConfig = FeedConfig()) {
+        val calls = mutableListOf<List<String>>()
+        val compareCalls = mutableListOf<List<String>>()
+        var respond: (List<IncomingCandidate>) -> List<IncomingOutcome>? = { b -> b.map { ok(it) } }
+        var gate: CompletableDeferred<Unit>? = null
+        var compareRespond: (List<IncomingCandidate>) -> CompareBatch? = { b -> CompareBatch("Groq", b.map { ok(it, "other") }) }
+        val feed = IncomingFeed(
+            scope.backgroundScope, cfg, now = { scope.testScheduler.currentTime },
+            translate = { b -> calls += b.map { it.text }; gate?.await(); respond(b) },
+            compare = { b -> compareCalls += b.map { it.text }; compareRespond(b) },
+        )
+    }
+
+    @Test fun `new messages are translated once and shown in screen order`() = runTest {
+        val e = Env(this)
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD))
+        runCurrent()
+        val entries = e.feed.entries.value
+        assertEquals(listOf(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD), entries.map { it.original })
+        assertTrue(entries.all { it.state is EntryState.Done })
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD))
+        runCurrent()
+        assertEquals(1, e.calls.size)
+    }
+
+    @Test fun `only messages not yet translated are sent`() = runTest {
+        val e = Env(this)
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.LEARN_ARABIC))
+        runCurrent()
+        assertEquals(listOf(listOf(Fixtures.KHAYES), listOf(Fixtures.LEARN_ARABIC)), e.calls)
+    }
+
+    @Test fun `messages arriving during a request are not sent twice and are picked up after`() = runTest {
+        val e = Env(this)
+        e.gate = CompletableDeferred()
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertTrue(e.feed.entries.value.single().state is EntryState.Pending)
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.CHINESE))
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.CHINESE))
+        runCurrent()
+        assertEquals(1, e.calls.size)
+        e.gate!!.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(listOf(Fixtures.KHAYES), listOf(Fixtures.CHINESE)), e.calls)
+        assertTrue(e.feed.entries.value.all { it.state is EntryState.Done })
+    }
+
+    @Test fun `keeps only the newest ten on screen`() = runTest {
+        val e = Env(this)
+        e.feed.onScreen(cands(*(1..14).map { "رسالة رقم $it" }.toTypedArray()))
+        runCurrent()
+        val shown = e.feed.entries.value.map { it.original }
+        assertEquals(10, shown.size)
+        assertEquals("رسالة رقم 5", shown.first())
+        assertEquals("رسالة رقم 14", shown.last())
+        assertEquals(10, e.calls.single().size)
+    }
+
+    @Test fun `a failure is shown and retried only after the cooldown`() = runTest {
+        val e = Env(this, FeedConfig(failedRetryMs = 30_000))
+        e.respond = { b -> b.map { IncomingOutcome.Failed(it, FailureReason.Provider(ProviderError.RATE_LIMITED)) } }
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(EntryState.Failed(FailureReason.Provider(ProviderError.RATE_LIMITED)), e.feed.entries.value.single().state)
+        e.respond = { b -> b.map { ok(it) } }
+        advanceTimeBy(10_000)
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(1, e.calls.size)
+        advanceTimeBy(25_000)
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(2, e.calls.size)
+        assertTrue(e.feed.entries.value.single().state is EntryState.Done)
+    }
+
+    @Test fun `no provider configured shows not-configured failure`() = runTest {
+        val e = Env(this)
+        e.respond = { null }
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(EntryState.Failed(FailureReason.Provider(ProviderError.NOT_CONFIGURED)), e.feed.entries.value.single().state)
+    }
+
+    @Test fun `compare runs only for ambiguous messages and only when enabled`() = runTest {
+        val e = Env(this)
+        e.respond = { b -> b.map { if (it.text == Fixtures.KHAYES) ok(it, alt = "It's boring here") else ok(it) } }
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD))
+        runCurrent()
+        assertTrue(e.compareCalls.isEmpty())
+
+        val e2 = Env(this)
+        e2.feed.compareEnabled = true
+        e2.respond = e.respond
+        e2.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD))
+        runCurrent()
+        assertEquals(listOf(listOf(Fixtures.KHAYES)), e2.compareCalls)
+        val states = e2.feed.entries.value.map { (it.state as EntryState.Done).compare }
+        assertEquals("Groq", (states[0] as CompareState.Done).providerLabel)
+        assertEquals(CompareState.None, states[1])
+    }
+
+    @Test fun `compare with no other provider is marked unavailable`() = runTest {
+        val e = Env(this)
+        e.feed.compareEnabled = true
+        e.respond = { b -> b.map { ok(it, alt = "maybe") } }
+        e.compareRespond = { null }
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(CompareState.Unavailable, (e.feed.entries.value.single().state as EntryState.Done).compare)
+    }
+
+    @Test fun `leaving the chat clears the entries but keeps the cache`() = runTest {
+        val e = Env(this)
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        e.feed.clearScreen()
+        assertTrue(e.feed.entries.value.isEmpty())
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(1, e.calls.size)
+    }
+
+    @Test fun `reply target follows the newest message's language`() = runTest {
+        val e = Env(this)
+        assertEquals(TargetLang.GULF_ARABIC, e.feed.suggestedReplyTarget())
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.CHINESE))
+        assertEquals(TargetLang.MANDARIN, e.feed.suggestedReplyTarget())
+        e.feed.onScreen(cands(Fixtures.CHINESE, Fixtures.KHAYES))
+        assertEquals(TargetLang.GULF_ARABIC, e.feed.suggestedReplyTarget())
+    }
+
+    @Test fun `cache evicts the least recently used entry`() {
+        val c = TranslationCache(2)
+        val f = Cached.Failed(FailureReason.Provider(ProviderError.SERVER), 0)
+        c["a"] = f
+        c["b"] = f
+        c["a"]
+        c["c"] = f
+        assertNull(c["b"])
+        assertEquals(2, c.size)
+        assertTrue(c["a"] != null && c["c"] != null)
+    }
+}

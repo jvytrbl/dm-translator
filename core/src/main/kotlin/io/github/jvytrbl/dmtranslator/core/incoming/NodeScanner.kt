@@ -14,8 +14,8 @@ interface ScanNode {
     fun child(index: Int): ScanNode?
 }
 
-class ScannedString(val text: String, val viewId: String?) {
-    override fun toString(): String = "ScannedString(len=${text.length}, viewId=$viewId)"
+class ScannedString(val text: String, val viewId: String?, val fromDescription: Boolean = false) {
+    override fun toString(): String = "ScannedString(len=${text.length}, viewId=$viewId, fromDescription=$fromDescription)"
 }
 
 class ScanResult(
@@ -25,6 +25,21 @@ class ScanResult(
     val truncated: Boolean,
 ) {
     override fun toString(): String = "ScanResult(strings=${strings.size}, nodes=$nodesVisited, editableSkipped=$editableSkipped, truncated=$truncated)"
+
+    /**
+     * Screen text for translation. An accessibility label that merely wraps text already visible on
+     * screen (e.g. "Name: message") is dropped so the same message isn't listed twice.
+     */
+    fun messageTexts(): List<String> {
+        val visible = strings.asSequence()
+            .filter { !it.fromDescription }
+            .map { it.text.trim() }
+            .filter { t -> t.length >= 2 && t.any { it.isLetter() } }
+            .toSet()
+        return strings
+            .filter { s -> !s.fromDescription || visible.none { v -> v != s.text && s.text.contains(v) } }
+            .map { it.text }
+    }
 }
 
 /** Depth-first, document-order walk. Editable nodes (the composer) and their subtrees are skipped. */
@@ -51,7 +66,7 @@ class NodeScanner(private val config: ValidationConfig) {
             val text = node.text?.toString()?.takeIf { it.isNotBlank() }
             val desc = node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
             text?.let { out += ScannedString(it, node.viewId) }
-            if (desc != null && desc != text) out += ScannedString(desc, node.viewId)
+            if (desc != null && desc != text) out += ScannedString(desc, node.viewId, fromDescription = true)
 
             if (node.childCount > 0) {
                 if (depth + 1 > config.scanMaxDepth) {

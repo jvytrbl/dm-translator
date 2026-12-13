@@ -55,4 +55,12 @@ class AppContainer(app: Application) {
         val fallback = provider(other, s)
         return TranslationService(ProviderChain(primary, fallback, gate, requestConfig, log), validationConfig, log)
     }
+
+    /** The non-primary provider on its own (no fallback), for the optional side-by-side check. */
+    suspend fun secondaryService(): Pair<ProviderId, TranslationService>? {
+        val s = settings.current()
+        val other = if (s.primary == ProviderId.GEMINI) ProviderId.GROQ else ProviderId.GEMINI
+        val provider = provider(other, s) ?: return null
+        return other to TranslationService(ProviderChain(provider, null, gate, requestConfig, log), validationConfig, log)
+    }
 }

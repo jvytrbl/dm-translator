@@ -64,3 +64,13 @@ data class RequestConfig(
     /** Longest Retry-After we will wait for when no fallback provider exists. */
     val maxRetryAfterWaitMs: Long = 15_000,
 )
+
+/** Limits for the incoming panel. */
+data class FeedConfig(
+    /** Entries shown at once; must not exceed [ValidationConfig.maxBatchSize]. */
+    val maxEntries: Int = 10,
+    /** Translations kept in memory (never on disk), keyed by sanitized text. */
+    val cacheSize: Int = 500,
+    /** A failed message is retried no sooner than this, so a 429 or outage doesn't cause a request storm. */
+    val failedRetryMs: Long = 30_000,
+)

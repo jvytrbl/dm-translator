@@ -99,7 +99,7 @@ fun OutgoingScreen(
 }
 
 @Composable
-private fun Working(label: String) {
+internal fun Working(label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         Text(label, style = MaterialTheme.typography.bodyMedium)
@@ -107,7 +107,7 @@ private fun Working(label: String) {
 }
 
 @Composable
-private fun ReadyBody(s: OutgoingUiState.Ready, onUse: () -> Unit, onCancel: () -> Unit) {
+internal fun ReadyBody(s: OutgoingUiState.Ready, onUse: () -> Unit, onCancel: () -> Unit) {
     SelectionContainer {
         Text(s.translation.text, style = MaterialTheme.typography.headlineSmall)
     }
@@ -140,7 +140,7 @@ private fun ReadyBody(s: OutgoingUiState.Ready, onUse: () -> Unit, onCancel: () 
 }
 
 @Composable
-private fun ErrorBody(s: OutgoingUiState.Error, onClose: () -> Unit, onOpenSettings: () -> Unit) {
+internal fun ErrorBody(s: OutgoingUiState.Error, onClose: () -> Unit, onOpenSettings: () -> Unit) {
     Text(s.message(), style = MaterialTheme.typography.bodyLarge)
     Text("Your text hasn't been changed.", style = MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -152,7 +152,7 @@ private fun ErrorBody(s: OutgoingUiState.Error, onClose: () -> Unit, onOpenSetti
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

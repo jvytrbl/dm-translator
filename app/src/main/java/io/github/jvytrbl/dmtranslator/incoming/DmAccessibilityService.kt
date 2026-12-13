@@ -1,16 +1,31 @@
 package io.github.jvytrbl.dmtranslator.incoming
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jvytrbl.dmtranslator.DmTranslatorApp
+import io.github.jvytrbl.dmtranslator.MainActivity
+import io.github.jvytrbl.dmtranslator.core.config.FeedConfig
+import io.github.jvytrbl.dmtranslator.core.incoming.CompareBatch
+import io.github.jvytrbl.dmtranslator.core.incoming.IncomingFeed
 import io.github.jvytrbl.dmtranslator.core.incoming.NodeScanner
-import io.github.jvytrbl.dmtranslator.core.incoming.ProbeSummary
 import io.github.jvytrbl.dmtranslator.core.incoming.ScanNode
 import io.github.jvytrbl.dmtranslator.core.incoming.ScanScheduler
 import io.github.jvytrbl.dmtranslator.core.input.InputPipeline
+import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
+import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
+import io.github.jvytrbl.dmtranslator.outgoing.OutgoingUiState
+import io.github.jvytrbl.dmtranslator.outgoing.ReplyTranslator
+import io.github.jvytrbl.dmtranslator.settings.AppSettings
+import io.github.jvytrbl.dmtranslator.ui.theme.DmTranslatorTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,16 +36,23 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Readability probe (v0.1.6). Read-only: it never calls performAction, dispatchGesture or
- * takeScreenshot. It counts what it can read in Instagram and records how the foreground checks behave.
+ * Reads Arabic/Chinese message text in Instagram and shows translations in an overlay panel.
+ *
+ * The only action it ever performs is ACTION_SET_TEXT on Instagram's message box, and only when the
+ * user taps "Use it" on a validated translation of the draft they typed (see [useReply]).
+ * It never clicks, sends, gestures or takes screenshots, and it ignores every other app.
  */
-class DmAccessibilityService : AccessibilityService() {
+class DmAccessibilityService : AccessibilityService(), PanelActions {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pollJob: Job? = null
+    private var replyJob: Job? = null
+    private var overlay: OverlayWindow? = null
+    private val model = PanelModel()
 
     @Volatile
-    private var lastEventAt = 0L
+    private var settings = AppSettings()
 
     private val container by lazy { (application as DmTranslatorApp).container }
     private val scanner by lazy { NodeScanner(container.validationConfig) }
@@ -38,79 +60,174 @@ class DmAccessibilityService : AccessibilityService() {
     private val scheduler by lazy {
         ScanScheduler(scope, minGapMs = MIN_GAP_MS, settleMs = SETTLE_MS, now = SystemClock::elapsedRealtime) { scan() }
     }
+    private val feed by lazy {
+        val cfg = FeedConfig()
+        require(cfg.maxEntries <= container.validationConfig.maxBatchSize)
+        IncomingFeed(
+            scope, cfg, SystemClock::elapsedRealtime,
+            translate = { batch -> container.translationService()?.translateIncoming(batch) },
+            compare = { batch ->
+                container.secondaryService()?.let { (id, service) -> CompareBatch(id.label(), service.translateIncoming(batch)) }
+            },
+        )
+    }
 
     override fun onServiceConnected() {
-        ProbeState.connected(true)
-    }
-
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.packageName?.toString() != INSTAGRAM) return
-        lastEventAt = SystemClock.elapsedRealtime()
-        scheduler.onEvent()
-        startForegroundPoll()
-    }
-
-    private suspend fun scan() {
-        val active = rootInActiveWindow?.takeIf { it.packageName?.toString() == INSTAGRAM }
-        val (root, source) = when {
-            active != null -> active to ProbeState.ScanSource.ACTIVE_ROOT
-            else -> instagramRootFromWindows()?.let { it to ProbeState.ScanSource.WINDOW_LIST } ?: (null to ProbeState.ScanSource.NONE)
+        overlay = OverlayWindow(this) {
+            val entries by feed.entries.collectAsStateWithLifecycle()
+            val paused by model.paused.collectAsStateWithLifecycle()
+            val collapsed by model.collapsed.collectAsStateWithLifecycle()
+            val reply by model.reply.collectAsStateWithLifecycle()
+            DmTranslatorTheme { Panel(entries, paused, collapsed, reply, this) }
         }
-        if (root == null) {
-            ProbeState.recordScan(null, ProbeState.ScanSource.NONE)
-            return
-        }
-        val arabizi = container.settings.current().arabiziEnabled
-        ProbeState.recordScan(ProbeSummary.from(scanner.scan(NodeAdapter(root)), pipeline, arabizi), source)
-    }
-
-    private fun instagramRootFromWindows(): AccessibilityNodeInfo? = windowsSafe()
-        .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-        .firstNotNullOfOrNull { w -> w.root?.takeIf { it.packageName?.toString() == INSTAGRAM } }
-
-    /** Polls once a second until 8 s after the last Instagram event, recording three candidate checks. */
-    private fun startForegroundPoll() {
-        if (pollJob?.isActive == true) return
-        pollJob = scope.launch {
-            while (isActive && SystemClock.elapsedRealtime() - lastEventAt < POLL_TAIL_MS) {
-                delay(POLL_MS)
-                recordForeground()
+        scope.launch {
+            container.settings.settings.collect {
+                settings = it
+                feed.compareEnabled = it.compareEnabled
             }
         }
     }
 
-    private fun recordForeground() {
-        val ws = windowsSafe()
-        val a = ws.any { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root.isInstagram() }
-        val b = ws.any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root.isInstagram() }
-        val c = rootInActiveWindow.isInstagram()
-        val entry = (if (a) "A" else "-") + (if (b) "B" else "-") + (if (c) "C" else "-")
-        ProbeState.recordPoll(entry, ws.map(::describe))
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.packageName?.toString() != INSTAGRAM) return
+        scheduler.onEvent()
+        startForegroundPoll()
     }
 
-    private fun describe(w: AccessibilityWindowInfo): String {
-        val type = when (w.type) {
-            AccessibilityWindowInfo.TYPE_APPLICATION -> "APP"
-            AccessibilityWindowInfo.TYPE_INPUT_METHOD -> "KEYBOARD"
-            AccessibilityWindowInfo.TYPE_SYSTEM -> "SYSTEM"
-            AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> "A11Y_OVERLAY"
-            AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER -> "DIVIDER"
-            AccessibilityWindowInfo.TYPE_MAGNIFICATION_OVERLAY -> "MAGNIFIER"
-            else -> "TYPE_${w.type}"
+    // --- reading ---
+
+    private fun scan() {
+        if (model.paused.value) return
+        val root = instagramRoot() ?: return
+        val result = scanner.scan(NodeAdapter(root))
+        // A chat screen has a message box; elsewhere (feed, reels) nothing is translated.
+        if (result.editableSkipped == 0) {
+            feed.clearScreen()
+            return
         }
-        val root = w.root
-        val owner = when {
-            root == null -> "none"
-            root.packageName?.toString() == INSTAGRAM -> "IG"
-            else -> "other"
-        }
-        return buildString {
-            append(type)
-            if (w.isActive) append(" active")
-            if (w.isFocused) append(" focused")
-            append(" root=").append(owner)
+        feed.onScreen(pipeline.prepareIncoming(result.messageTexts(), settings.arabiziEnabled))
+    }
+
+    private fun instagramRoot(): AccessibilityNodeInfo? =
+        rootInActiveWindow?.takeIf { it.isInstagram() }
+            ?: windowsSafe().filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                .firstNotNullOfOrNull { w -> w.root?.takeIf { it.isInstagram() } }
+
+    /** Check A or B from the probe: an Instagram app window is on screen (B covers keyboard/menu moments). */
+    private fun instagramOnScreen(): Boolean =
+        windowsSafe().any { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root.isInstagram() }
+
+    private fun startForegroundPoll() {
+        if (pollJob?.isActive == true) return
+        pollJob = main.launch {
+            while (isActive) {
+                if (instagramOnScreen()) {
+                    overlay?.show()
+                } else {
+                    overlay?.hide()
+                    break
+                }
+                delay(POLL_MS)
+            }
         }
     }
+
+    // --- reply ---
+
+    /** Instagram's message box: the focused editable node, or the only editable node on screen. */
+    private fun findMessageBox(): AccessibilityNodeInfo? {
+        val root = instagramRoot() ?: return null
+        root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable && it.isInstagram() }?.let { return it }
+        val found = ArrayList<AccessibilityNodeInfo>()
+        val stack = ArrayDeque<AccessibilityNodeInfo>().apply { addLast(root) }
+        var visited = 0
+        while (stack.isNotEmpty() && visited < container.validationConfig.scanMaxNodes && found.size < 2) {
+            val n = stack.removeLast()
+            visited++
+            if (n.isEditable) found += n else for (i in 0 until n.childCount) n.getChild(i)?.let(stack::addLast)
+        }
+        return found.singleOrNull()?.takeIf { it.isInstagram() }
+    }
+
+    private fun AccessibilityNodeInfo.draft(): String = if (isShowingHintText) "" else text?.toString().orEmpty()
+
+    override fun translateReply() {
+        val draft = findMessageBox()?.draft().orEmpty()
+        if (draft.isBlank()) {
+            model.reply.value = ReplyState.Message(Notice.NO_DRAFT)
+            return
+        }
+        runReply(draft, feed.suggestedReplyTarget())
+    }
+
+    override fun switchReplyTarget() {
+        val active = model.reply.value as? ReplyState.Active ?: return
+        runReply(active.draft, if (active.target == TargetLang.GULF_ARABIC) TargetLang.MANDARIN else TargetLang.GULF_ARABIC)
+    }
+
+    private fun runReply(draft: String, target: TargetLang) {
+        replyJob?.cancel()
+        replyJob = main.launch {
+            ReplyTranslator(container).run(draft, target) { model.reply.value = ReplyState.Active(target, draft, it) }
+        }
+    }
+
+    /** The single action: replace the draft with the validated translation the user approved. */
+    override fun useReply() {
+        val active = model.reply.value as? ReplyState.Active ?: return
+        val ready = active.ui as? OutgoingUiState.Ready ?: return
+        replyJob?.cancel()
+        val translated = ready.translation.text
+        val box = findMessageBox()
+        val notice = when {
+            box == null -> copyToClipboard(translated)
+            box.draft() != active.draft -> Notice.DRAFT_CHANGED
+            else -> {
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, translated) }
+                if (box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) Notice.REPLACED else copyToClipboard(translated)
+            }
+        }
+        model.reply.value = ReplyState.Message(notice)
+        if (notice == Notice.REPLACED) {
+            main.launch {
+                delay(NOTICE_MS)
+                if (model.reply.value == ReplyState.Message(Notice.REPLACED)) model.reply.value = ReplyState.Idle
+            }
+        }
+    }
+
+    private fun copyToClipboard(text: String): Notice {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Translation", text))
+        return Notice.COPIED
+    }
+
+    override fun closeReply() {
+        replyJob?.cancel()
+        model.reply.value = ReplyState.Idle
+    }
+
+    // --- panel ---
+
+    override fun drag(dx: Float, dy: Float) {
+        overlay?.moveBy(dx, dy)
+    }
+
+    override fun togglePause() {
+        val nowPaused = !model.paused.value
+        model.paused.value = nowPaused
+        if (!nowPaused) scheduler.onEvent()
+    }
+
+    override fun toggleCollapse() {
+        model.collapsed.value = !model.collapsed.value
+    }
+
+    override fun openSettings() {
+        closeReply()
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun ProviderId.label() = if (this == ProviderId.GEMINI) "Gemini" else "Groq"
 
     private fun AccessibilityNodeInfo?.isInstagram(): Boolean = this?.packageName?.toString() == INSTAGRAM
 
@@ -119,8 +236,10 @@ class DmAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        overlay?.destroy()
+        overlay = null
         scope.cancel()
-        ProbeState.connected(false)
+        main.cancel()
         super.onDestroy()
     }
 
@@ -138,6 +257,6 @@ class DmAccessibilityService : AccessibilityService() {
         const val MIN_GAP_MS = 600L
         const val SETTLE_MS = 250L
         const val POLL_MS = 1_000L
-        const val POLL_TAIL_MS = 8_000L
+        const val NOTICE_MS = 5_000L
     }
 }

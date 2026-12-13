@@ -22,10 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.jvytrbl.dmtranslator.core.incoming.ProbeSummary
 import io.github.jvytrbl.dmtranslator.incoming.DmAccessibilityService
-import io.github.jvytrbl.dmtranslator.incoming.ProbeState
 import io.github.jvytrbl.dmtranslator.settings.AppSettings
 
 private fun Context.isServiceEnabled(): Boolean {
@@ -84,53 +81,5 @@ private fun Step(done: Boolean, n: Int, title: String, body: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text((if (done) "✓ " else "$n. ") + title, style = MaterialTheme.typography.labelLarge)
         if (!done) Text(body, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-fun ProbeSection() {
-    val p by ProbeState.state.collectAsStateWithLifecycle()
-    Section("Instagram readability probe (v0.1.6)") {
-        Text(
-            "Tap Reset, open an Instagram chat with Arabic or Chinese messages for about 10 seconds, " +
-                "press Home, wait 5 seconds, then come back here. Only counts are shown; no message text is stored.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Row { OutlinedButton(onClick = ProbeState::reset) { Text("Reset counters") } }
-        Text("Service connected: " + if (p.connected) "yes" else "no")
-        Text("Screen checks done: ${p.scans}  (via active window ${p.viaActiveRoot}, via window list ${p.viaWindowList}, Instagram screen not found ${p.skippedNoRoot})")
-        p.best?.let { SummaryView("Best check (the one with the most Arabic/Chinese)", it) }
-        p.last?.let { SummaryView("Latest check", it) }
-
-        Text("Is Instagram on screen? (one entry per second, newest last)", style = MaterialTheme.typography.labelLarge)
-        Text(
-            if (p.foregroundTimeline.isEmpty()) "no entries yet" else p.foregroundTimeline.joinToString(" "),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            "A, B, C are three different ways of asking \"is Instagram on screen?\". A letter means that way said yes; \"-\" means no. " +
-                "While you're in Instagram we want letters; after you press Home we want \"---\".",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        if (p.windows.isNotEmpty()) {
-            Text("Windows at the last check:", style = MaterialTheme.typography.labelLarge)
-            p.windows.forEach { Text("  $it", style = MaterialTheme.typography.bodySmall) }
-        }
-    }
-}
-
-@Composable
-private fun SummaryView(label: String, s: ProbeSummary) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge)
-        Text("Screen items looked at: ${s.nodesVisited}${if (s.truncated) " (limit hit)" else ""}")
-        Text("Pieces of text found: ${s.textStrings}")
-        Text("Text containing Arabic/Chinese characters (raw): ${s.rawWithScript}")
-        Text("Accepted for translation: Arabic ${s.arabic} · Chinese ${s.chinese}")
-        Text("Message box skipped: ${s.editableSkipped}")
-        if (s.topViewIds.isNotEmpty()) {
-            Text("Where Arabic/Chinese text was found:", style = MaterialTheme.typography.bodySmall)
-            s.topViewIds.forEach { (id, n) -> Text("  ${id.substringAfter(":id/")} × $n", style = MaterialTheme.typography.bodySmall) }
-        }
     }
 }
