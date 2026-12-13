@@ -4,16 +4,15 @@ import android.view.MotionEvent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -107,7 +106,7 @@ fun Panel(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 6.dp,
     ) {
-        Column(Modifier.animateContentSize(tween(Motion.SIZE_MS)).padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
+        Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
             DragHandle(actions)
             // Chat, reply, ideas and notices fade into each other instead of switching abruptly.
             AnimatedContent(
@@ -137,16 +136,25 @@ private object Motion {
     const val ENTER_MS = 200
     const val FADE_IN_MS = 180
     const val FADE_OUT_MS = 90
-    const val SIZE_MS = 220
     const val SLIDE_MS = 220
 
+    /** The card's window resizes with it, so height jumps in one step instead of animating. */
+    private val snapSize = SizeTransform { _, _ -> snap() }
+
     fun fadeThrough(): ContentTransform =
-        fadeIn(tween(FADE_IN_MS, delayMillis = FADE_OUT_MS)) togetherWith fadeOut(tween(FADE_OUT_MS))
+        ContentTransform(
+            fadeIn(tween(FADE_IN_MS, delayMillis = FADE_OUT_MS)),
+            fadeOut(tween(FADE_OUT_MS)),
+            sizeTransform = snapSize,
+        )
 
     /** [direction] 1 = to a newer message (comes in from the right), -1 = to an older one. */
     fun slide(direction: Int): ContentTransform =
-        (slideInHorizontally(tween(SLIDE_MS)) { w -> direction * w / 5 } + fadeIn(tween(SLIDE_MS))) togetherWith
-            (slideOutHorizontally(tween(SLIDE_MS)) { w -> -direction * w / 5 } + fadeOut(tween(FADE_OUT_MS)))
+        ContentTransform(
+            slideInHorizontally(tween(SLIDE_MS)) { w -> direction * w / 5 } + fadeIn(tween(SLIDE_MS)),
+            slideOutHorizontally(tween(SLIDE_MS)) { w -> -direction * w / 5 } + fadeOut(tween(FADE_OUT_MS)),
+            sizeTransform = snapSize,
+        )
 }
 
 /** Fades and grows slightly into place the first time it is shown. */
@@ -387,8 +395,8 @@ private fun DoneBody(s: EntryState.Done, details: Boolean, showPronunciation: Bo
     }
     AnimatedVisibility(
         visible = details,
-        enter = expandVertically(tween(Motion.SIZE_MS)) + fadeIn(tween(Motion.FADE_IN_MS)),
-        exit = shrinkVertically(tween(Motion.SIZE_MS)) + fadeOut(tween(Motion.FADE_OUT_MS)),
+        enter = fadeIn(tween(Motion.FADE_IN_MS)),
+        exit = ExitTransition.None,
     ) { Details(s) }
 }
 
