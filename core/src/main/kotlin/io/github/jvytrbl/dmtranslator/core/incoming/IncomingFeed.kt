@@ -3,6 +3,7 @@ package io.github.jvytrbl.dmtranslator.core.incoming
 import io.github.jvytrbl.dmtranslator.core.config.FeedConfig
 import io.github.jvytrbl.dmtranslator.core.detect.SourceLang
 import io.github.jvytrbl.dmtranslator.core.input.IncomingCandidate
+import io.github.jvytrbl.dmtranslator.core.translate.Answered
 import io.github.jvytrbl.dmtranslator.core.translate.FailureReason
 import io.github.jvytrbl.dmtranslator.core.translate.IncomingOutcome
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderError
@@ -26,6 +27,8 @@ sealed interface EntryState {
         val compare: CompareState,
         val elapsedMs: Long? = null,
         val details: DetailsState = DetailsState.LOADED,
+        /** Which translator answered, and which failed before it (null if unknown). */
+        val answered: Answered? = null,
     ) : EntryState {
         override fun toString(): String = "Done($result, $compare, ${elapsedMs}ms, $details)"
     }
@@ -230,6 +233,7 @@ class IncomingFeed(
                                 if (wantCompare) CompareState.Pending else CompareState.None,
                                 elapsed,
                                 if (quickMode) DetailsState.NOT_LOADED else DetailsState.LOADED,
+                                o.answered,
                             )
                             if (wantCompare) ambiguous += o.candidate
                             progressed = true
@@ -316,7 +320,7 @@ class IncomingFeed(
         }.minOrNull()
         _entries.value = screen.map { c ->
             val state = when (val v = cache[c.key]) {
-                is Cached.Done -> EntryState.Done(v.result, v.compare, v.elapsedMs, v.details)
+                is Cached.Done -> EntryState.Done(v.result, v.compare, v.elapsedMs, v.details, v.answered)
                 is Cached.Failed -> if (c.key in inFlight) EntryState.Pending else EntryState.Failed(v.reason)
                 null -> EntryState.Pending
             }

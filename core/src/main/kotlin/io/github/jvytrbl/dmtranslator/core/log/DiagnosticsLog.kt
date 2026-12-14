@@ -4,7 +4,7 @@ import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 
 enum class LogEvent {
     REQUEST, REQUEST_FAILED, RETRY, RATE_LIMIT_BLOCK, FALLBACK,
-    VALIDATION_FAILED, CORRECTIVE_RETRY, GAVE_UP, BATCH_CAPPED,
+    VALIDATION_FAILED, CORRECTIVE_RETRY, GAVE_UP, BATCH_CAPPED, RACE_WON,
 }
 
 /**

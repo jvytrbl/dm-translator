@@ -29,6 +29,15 @@ fun OptionsScreen(s: AppSettings, vm: SettingsViewModel, nav: Nav) {
     ToggleRow("Second opinion", "Asks another translator when a message is unclear. 1 extra request.", s.compareEnabled, vm::setCompare)
 
     Spacer(Modifier.height(22.dp))
+    GroupLabel("Speed")
+    ToggleRow(
+        "Fastest wins",
+        "Asks your top 2 translators at once and uses the first good answer. Up to 2× requests.",
+        s.fastestWins,
+        vm::setFastestWins,
+    )
+
+    Spacer(Modifier.height(22.dp))
     GroupLabel("App")
     LinkRow(
         "Setup",

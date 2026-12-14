@@ -41,6 +41,8 @@ data class AppSettings(
     val backTranslationEnabled: Boolean = true,
     val compareEnabled: Boolean = false,
     val quickMode: Boolean = true,
+    /** Ask the top two translators at once and use the first good answer (about twice the requests). */
+    val fastestWins: Boolean = true,
     /** Learning mode: show how to pronounce the friend's message. */
     val pronunciation: Boolean = true,
     /** Daily token limit; 0 = no limit. */
@@ -100,6 +102,7 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
             backTranslationEnabled = p[BACK_TRANSLATION] ?: true,
             compareEnabled = p[COMPARE] ?: false,
             quickMode = p[QUICK] ?: true,
+            fastestWins = p[FASTEST_WINS] ?: true,
             pronunciation = p[PRONUNCIATION] ?: true,
             dailyTokenLimit = p[DAILY_LIMIT]?.takeIf { it >= 0 } ?: BudgetConfig().defaultDailyTokens,
             budgetOverrideDay = p[BUDGET_OVERRIDE],
@@ -161,6 +164,8 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
 
     suspend fun setQuickMode(enabled: Boolean) = store.edit { it[QUICK] = enabled }
 
+    suspend fun setFastestWins(enabled: Boolean) = store.edit { it[FASTEST_WINS] = enabled }
+
     suspend fun setPronunciation(enabled: Boolean) = store.edit { it[PRONUNCIATION] = enabled }
 
     suspend fun setDailyTokenLimit(limit: Long) = store.edit { it[DAILY_LIMIT] = limit.coerceAtLeast(0) }
@@ -211,6 +216,7 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
         val BACK_TRANSLATION = booleanPreferencesKey("back_translation_enabled")
         val COMPARE = booleanPreferencesKey("compare_enabled")
         val QUICK = booleanPreferencesKey("quick_mode")
+        val FASTEST_WINS = booleanPreferencesKey("fastest_wins")
         val PRONUNCIATION = booleanPreferencesKey("pronunciation")
         val DAILY_LIMIT = longPreferencesKey("daily_token_limit")
         val BUDGET_OVERRIDE = stringPreferencesKey("budget_override_day")

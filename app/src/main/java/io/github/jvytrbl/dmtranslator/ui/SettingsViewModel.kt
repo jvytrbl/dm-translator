@@ -106,6 +106,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setQuickMode(enabled: Boolean) = viewModelScope.launch { container.settings.setQuickMode(enabled) }
 
+    fun setFastestWins(enabled: Boolean) = viewModelScope.launch { container.settings.setFastestWins(enabled) }
+
     val quota = container.quota.state
 
     fun refreshQuota() = viewModelScope.launch { container.refreshQuota() }

@@ -1,5 +1,6 @@
 package io.github.jvytrbl.dmtranslator.core.incoming
 
+import io.github.jvytrbl.dmtranslator.core.translate.Answered
 import io.github.jvytrbl.dmtranslator.core.translate.FailureReason
 import io.github.jvytrbl.dmtranslator.core.validate.ValidatedIncoming
 
@@ -17,15 +18,19 @@ sealed interface CompareState {
 enum class DetailsState { LOADED, NOT_LOADED, LOADING, FAILED }
 
 sealed interface Cached {
-    /** [elapsedMs]: how long the request that produced it took (a number only, never text). */
+    /**
+     * [elapsedMs]: how long the request that produced it took (a number only, never text);
+     * [answered]: which translator answered, and which failed before it.
+     */
     class Done(
         val result: ValidatedIncoming,
         val compare: CompareState,
         val elapsedMs: Long? = null,
         val details: DetailsState = DetailsState.LOADED,
+        val answered: Answered? = null,
     ) : Cached {
         fun copy(result: ValidatedIncoming = this.result, compare: CompareState = this.compare, details: DetailsState = this.details) =
-            Done(result, compare, elapsedMs, details)
+            Done(result, compare, elapsedMs, details, answered)
 
         override fun toString(): String = "Done($result, $compare, ${elapsedMs}ms, $details)"
     }

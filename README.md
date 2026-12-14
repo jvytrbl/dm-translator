@@ -34,7 +34,11 @@ nothing back for 10 seconds is given up on. One that fails in a way only you can
 model not available, out of credit) is skipped for 2 minutes with the same setup, so it doesn't slow
 every message; changing its model or key, **Try again** or **↻** asks it again at once. When a chat has
 several untranslated messages, the newest is translated alone first so it shows sooner, then the rest
-together. A provider that answers
+together. **Fastest wins** (Options → Speed, on by default) asks your top two translators that aren't
+resting or skipped at the same time and uses the first answer that passes the checks; the slower one is
+stopped. It can use up to twice the requests. The card's bottom line shows who answered and how long it
+took (e.g. `OpenRouter · 2.1 s`, plus `1 failed` if one failed first); tap the message to see each
+translator's result and time. A provider that answers
 "too many requests" (429) sits out for the time it asks for, or 2 minutes, and is skipped meanwhile.
 **Home** shows a rate-limit bar for each translator: the fill is what's left, an amber tick marks 20%,
 **Almost** means under 20% left, and a striped red bar means **Resting** after "too many requests": Groq reports requests left today and tokens left this minute,

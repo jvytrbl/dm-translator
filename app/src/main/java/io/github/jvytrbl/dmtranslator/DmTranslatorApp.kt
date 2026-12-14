@@ -114,7 +114,7 @@ class AppContainer(app: Application) {
         if (provider(s.primary, s) == null) return null
         val providers = chainFor(s).mapNotNull { provider(it, s) }
         return TranslationService(
-            ProviderChain(providers, gate, requestConfig, log, budgetAllows = budgetAllows, quota = quota),
+            ProviderChain(providers, gate, requestConfig, log, budgetAllows = budgetAllows, quota = quota, race = s.fastestWins),
             validationConfig,
             log,
         )

@@ -59,6 +59,25 @@ class TranslationServiceTest {
         assertEquals(listOf("It's gross here", "Your translator is bad"), out.map { (it as IncomingOutcome.Translated).result.translation })
     }
 
+    @Test fun `in a race, an answer that fails validation loses to a valid one, and who answered is kept`() = runTest {
+        val now: () -> Long = { testScheduler.currentTime }
+        val gemini = FakeProvider(ProviderId.GEMINI, now).succeed("not json")
+        val groq = FakeProvider(ProviderId.GROQ, now).succeed(items(item("m1", "It's gross here")))
+        val chain = ProviderChain(listOf(gemini, groq), RequestGate(0, now) { delay(it) }, RequestConfig(), now = now, sleep = { delay(it) }, race = true)
+        val out = TranslationService(chain, vcfg).translateIncoming(candidates(Fixtures.KHAYES)).single() as IncomingOutcome.Translated
+        assertEquals("It's gross here", out.result.translation)
+        assertEquals(ProviderId.GROQ, out.answered?.provider)
+        assertEquals(1, gemini.requests.size) // no corrective retry needed
+        assertEquals(1, groq.requests.size)
+    }
+
+    @Test fun `a translated message says which translator answered`() = runTest {
+        val e = Env(this)
+        e.gemini.succeed(items(item("m1", "It's gross here")))
+        val out = e.service.translateIncoming(candidates(Fixtures.KHAYES)).single() as IncomingOutcome.Translated
+        assertEquals(ProviderId.GEMINI, out.answered?.provider)
+    }
+
     @Test fun `batch is capped at ten, newest kept, older ones skipped`() = runTest {
         val e = Env(this)
         val texts = (1..12).map { "رسالة رقم $it" }

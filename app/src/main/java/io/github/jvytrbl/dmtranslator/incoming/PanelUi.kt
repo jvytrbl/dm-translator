@@ -67,6 +67,7 @@ import io.github.jvytrbl.dmtranslator.core.incoming.CompareState
 import io.github.jvytrbl.dmtranslator.core.incoming.DetailsState
 import io.github.jvytrbl.dmtranslator.core.incoming.EntryState
 import io.github.jvytrbl.dmtranslator.core.incoming.FeedEntry
+import io.github.jvytrbl.dmtranslator.core.translate.Answered
 import io.github.jvytrbl.dmtranslator.core.translate.FailureReason
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderError
 import io.github.jvytrbl.dmtranslator.core.translate.TargetLang
@@ -443,7 +444,12 @@ private fun DoneBody(s: EntryState.Done, details: Boolean, showPronunciation: Bo
 private fun BottomRow(count: Int, index: Int, entry: FeedEntry?, actions: PanelActions, browse: BrowseInfo?, allowSuggest: Boolean, openMenu: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val done = entry?.state as? EntryState.Done
-        val meta = listOfNotNull(done?.result?.tone, done?.elapsedMs?.let(::seconds)).joinToString(" · ")
+        val meta = listOfNotNull(
+            done?.answered?.provider?.label(),
+            done?.elapsedMs?.let(::seconds),
+            done?.answered?.failedFirst?.size?.takeIf { it > 0 }?.let { "$it failed" },
+            done?.result?.tone,
+        ).joinToString(" · ")
         Text(
             meta,
             style = MaterialTheme.typography.labelSmall,
@@ -570,7 +576,16 @@ private fun Details(s: EntryState.Done) {
             CompareState.Unavailable -> Note("Second opinion not available.")
             is CompareState.Done -> Note("${c.providerLabel} says: ${c.result.translation}")
         }
+        s.answered?.let { AnsweredNotes(it) }
     }
+}
+
+/** Who answered, who it beat, and who failed first: so a slow translation shows where the time went. */
+@Composable
+private fun AnsweredNotes(a: Answered) {
+    val beat = a.beat?.let { ", faster than ${it.label()}" } ?: ""
+    Note("Answered by ${a.provider.label()} in ${seconds(a.ms)}$beat.")
+    a.failedFirst.forEach { Note("${it.provider.label()}: ${it.error.short()} (${seconds(it.ms)})") }
 }
 
 @Composable
