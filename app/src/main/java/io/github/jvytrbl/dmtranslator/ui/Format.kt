@@ -26,7 +26,8 @@ internal fun num(n: Long): String = NumberFormat.getIntegerInstance(Locale.US).f
 internal fun ProviderError.describe(): String = when (this) {
     ProviderError.AUTH -> "key rejected (401/403)"
     ProviderError.RATE_LIMITED -> "too many requests (429), try later"
-    ProviderError.NOT_FOUND -> "not found (404), check the model ID"
+    ProviderError.NOT_FOUND -> "not available (404): wrong model ID, or no server takes these settings (try Thinking: Auto)"
+    ProviderError.NO_CREDIT -> "out of credit (402): top up at openrouter.ai, or pick a free model"
     ProviderError.BAD_REQUEST -> "request rejected (400). If thinking is set, try Off"
     ProviderError.SERVER -> "provider error (5xx)"
     ProviderError.NETWORK -> "network error"

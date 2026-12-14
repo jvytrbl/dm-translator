@@ -78,7 +78,7 @@ internal fun FailureReason.toError(): OutgoingError = when (this) {
         ProviderError.SERVER -> OutgoingError.SERVER
         ProviderError.BLOCKED -> OutgoingError.BLOCKED
         ProviderError.BUDGET_REACHED -> OutgoingError.BUDGET
-        ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
+        ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE, ProviderError.NO_CREDIT,
         ProviderError.MALFORMED_ENVELOPE, ProviderError.UNEXPECTED -> OutgoingError.OTHER
     }
 }

@@ -76,6 +76,15 @@ class QuotaTrackerTest {
         assertEquals(0L, q(ProviderId.OPENROUTER).requestsLeft)
     }
 
+    @Test fun `clearing requests drops the free count and stops counting down`() {
+        tracker.setFreeDaily(ProviderId.OPENROUTER, FreeDailyRequests(limit = 1000, remaining = 900))
+        tracker.clearRequests(ProviderId.OPENROUTER)
+        tracker.record(ProviderId.OPENROUTER, ok(), null)
+        assertNull(q(ProviderId.OPENROUTER).requestsLeft)
+        assertNull(q(ProviderId.OPENROUTER).requestsLimit)
+        assertEquals(false, q(ProviderId.OPENROUTER).countedLocally)
+    }
+
     @Test fun `durations in Groq's format are read`() {
         assertEquals(179_560L, RateHeaders.durationMs("2m59.56s"))
         assertEquals(7_660L, RateHeaders.durationMs("7.66s"))

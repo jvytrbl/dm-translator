@@ -52,7 +52,7 @@ fun HomeScreen(s: AppSettings, vm: SettingsViewModel, nav: Nav) {
     GroupLabel("Rate limits", end = clock(now))
     val keyed = (s.inLine() + ProviderId.entries).distinct().filter { s.hasKey(it) }
     keyed.forEach { id ->
-        LimitItem(id, quota[id], now, main = id == s.primary, ready = s.ready(id), onClick = { nav.openProvider(id) })
+        LimitItem(id, quota[id], now, main = id == s.primary, ready = s.ready(id), paid = s.paid(id), onClick = { nav.openProvider(id) })
     }
     ProviderId.entries.filterNot { s.hasKey(it) }.forEach { id ->
         Row(
@@ -149,7 +149,7 @@ private fun StatusHeader(
 
 /** One translator on the dashboard: status tag, the main number, the indicator bar, when it resets. */
 @Composable
-private fun LimitItem(id: ProviderId, q: ProviderQuota?, now: Long, main: Boolean, ready: Boolean, onClick: () -> Unit) {
+private fun LimitItem(id: ProviderId, q: ProviderQuota?, now: Long, main: Boolean, ready: Boolean, paid: Boolean, onClick: () -> Unit) {
     val quota = q ?: ProviderQuota()
     val level = quota.level(now)
     val cooling = quota.coolingDown(now)
@@ -169,6 +169,7 @@ private fun LimitItem(id: ProviderId, q: ProviderQuota?, now: Long, main: Boolea
                 left == 0L -> Tag("Used up", TagKind.Bad)
                 level == QuotaLevel.LOW -> Tag("Almost", TagKind.Warn)
                 level == QuotaLevel.OK -> Tag("OK", TagKind.Plain)
+                paid -> Tag("Paid", TagKind.Plain)
                 else -> Tag("No numbers", TagKind.Plain)
             }
         }
@@ -213,7 +214,7 @@ private fun LimitItem(id: ProviderId, q: ProviderQuota?, now: Long, main: Boolea
             else -> {
                 Spacer(Modifier.height(10.dp))
                 Meter(1f, id.tint().copy(alpha = 0.22f))
-                Foot(noNumbersReason(id), null)
+                Foot(noNumbersReason(id, paid), null)
             }
         }
     }

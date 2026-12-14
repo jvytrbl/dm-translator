@@ -29,6 +29,16 @@ class ProviderChainTest {
         val chain = ProviderChain(gemini, if (withFallback) groq else null, gate, cfg, now = now, sleep = { delay(it) })
     }
 
+    @Test fun `when every provider fails, each one's own error is kept in order`() = runTest {
+        val e = Env(this, cfg, withFallback = true)
+        e.gemini.fail(ProviderError.NOT_FOUND, 404)
+        e.groq.fail(ProviderError.AUTH, 401)
+        val r = e.chain.complete(req) as ChainResult.Failure
+        assertEquals(listOf(ProviderId.GEMINI, ProviderId.GROQ), r.tried)
+        assertEquals(listOf(ProviderError.NOT_FOUND, ProviderError.AUTH), r.errors)
+        assertEquals(ProviderError.AUTH, r.error)
+    }
+
     @Test fun `primary success uses one call`() = runTest {
         val e = Env(this, cfg, withFallback = true)
         e.gemini.succeed("ok")

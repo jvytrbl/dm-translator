@@ -722,9 +722,15 @@ private fun RetryLine(key: String, reason: FailureReason) {
 }
 
 /** Errors a retry can fix. A rejected key or a missing key needs the user to act first. */
+/** Errors only the user can fix; trying again can't help with them. */
+private val NO_RETRY = setOf(
+    ProviderError.AUTH, ProviderError.NOT_CONFIGURED, ProviderError.BUDGET_REACHED, ProviderError.BLOCKED, ProviderError.NO_CREDIT,
+)
+
+/** True when at least one translator that failed might answer next time. */
 private fun FailureReason.retryHelps(): Boolean = when (this) {
     is FailureReason.Validation -> true
-    is FailureReason.Provider -> error !in setOf(ProviderError.AUTH, ProviderError.NOT_CONFIGURED, ProviderError.BUDGET_REACHED, ProviderError.BLOCKED)
+    is FailureReason.Provider -> errors.ifEmpty { listOf(error) }.any { it !in NO_RETRY }
 }
 
 private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("H:mm", java.util.Locale.US)
@@ -740,15 +746,34 @@ internal val LocalPanelActions = staticCompositionLocalOf<PanelActions?> { null 
 
 private fun FailureReason.explain(): String = when (this) {
     is FailureReason.Validation -> "The answer didn't pass the safety checks, so it's hidden."
-    is FailureReason.Provider -> {
-        val who = provider?.let { "${it.label()}: " }.orEmpty()
-        val others = if (tried.size > 1) " (tried ${tried.joinToString { it.label() }})" else ""
-        who + error.explain() + others
-    }
+    is FailureReason.Provider ->
+        if (tried.size > 1 && errors.size == tried.size) {
+            // One line per translator, in the order they were tried, so each one's own reason shows.
+            tried.zip(errors).joinToString("\n") { (p, e) -> "${p.label()}: ${e.short()}" }
+        } else {
+            provider?.let { "${it.label()}: " }.orEmpty() + error.explain()
+        }
+}
+
+/** A few words per translator, for the one-line-each list. */
+private fun ProviderError.short(): String = when (this) {
+    ProviderError.RATE_LIMITED -> "too many requests, resting"
+    ProviderError.NETWORK, ProviderError.TIMEOUT -> "no connection or too slow"
+    ProviderError.AUTH -> "key rejected"
+    ProviderError.NOT_CONFIGURED -> "no key or model"
+    ProviderError.NO_CREDIT -> "out of credit"
+    ProviderError.NOT_FOUND -> "model not available with these settings"
+    ProviderError.BAD_REQUEST -> "request refused, try another model or thinking setting"
+    ProviderError.SERVER -> "service problem"
+    ProviderError.BLOCKED -> "refused this message"
+    ProviderError.BUDGET_REACHED -> "today's budget is used up"
+    ProviderError.EMPTY_RESPONSE -> "empty answer"
+    ProviderError.MALFORMED_ENVELOPE -> "unexpected answer"
+    ProviderError.UNEXPECTED -> "app error"
 }
 
 private fun ProviderError.explain(): String = when (this) {
-    ProviderError.RATE_LIMITED -> "Free-tier limit reached (too many requests)."
+    ProviderError.RATE_LIMITED -> "Too many requests, so it's resting for a while."
     ProviderError.NETWORK, ProviderError.TIMEOUT -> "No connection, or the service was too slow."
     ProviderError.AUTH -> "The API key was rejected. Check it in DM Translator settings."
     ProviderError.NOT_CONFIGURED -> "No API key available. Open DM Translator and save your key."
@@ -756,6 +781,8 @@ private fun ProviderError.explain(): String = when (this) {
     ProviderError.SERVER -> "The translation service had a problem."
     ProviderError.BLOCKED -> "The service refused this message."
     ProviderError.BUDGET_REACHED -> "Today's token budget is used up, so nothing was sent."
-    ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
+    ProviderError.NO_CREDIT -> "Out of credit. Top up at openrouter.ai or pick a free model."
+    ProviderError.NOT_FOUND -> "Model not available with these settings. Check it in DM Translator."
+    ProviderError.BAD_REQUEST, ProviderError.EMPTY_RESPONSE,
     ProviderError.MALFORMED_ENVELOPE -> "The request failed (${name.lowercase()})."
 }

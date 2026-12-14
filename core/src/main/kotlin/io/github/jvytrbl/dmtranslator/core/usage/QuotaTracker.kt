@@ -104,6 +104,11 @@ class QuotaTracker(private val clock: () -> Long = System::currentTimeMillis) : 
         }
     }
 
+    /** Forgets a provider's request counts (OpenRouter on a paid model, which has no daily cap). */
+    fun clearRequests(provider: ProviderId) = edit(provider) {
+        it.copy(requestsLeft = null, requestsLimit = null, requestsResetAt = null, countedLocally = false)
+    }
+
     private fun reachedProvider(r: ProviderResult) = r is ProviderResult.Success || (r as ProviderResult.Failure).httpStatus != null
 
     private companion object {

@@ -21,15 +21,22 @@ Gulf/Saudi Arabic, Chinese (Mandarin and Cantonese), Korean and Japanese:
 
 Translations come from Google Gemini (default), Groq, Mistral or OpenRouter, using your own API
 keys. Mistral and OpenRouter start with no model: in **Translators**, open one, save the key, tap
-**Check connection**, then tap a suggested model (Mistral lists Saba, built for Arabic, first; OpenRouter lists only free models).
+**Check connection**, then tap a suggested model (Mistral lists Saba, built for Arabic, first).
+OpenRouter's page then lists **All models** under **Free** and **Paid** (cheapest first, with the price
+in and out per million tokens, and a "thinks" tag where a thinking setting works). Search, then tap one to
+save it and check it with one sample message. Paid models use the credit you bought on openrouter.ai;
+**Fastest server** adds `:nitro` so OpenRouter picks the quickest host. OpenRouter's **Thinking** setting
+(Auto, Off, Minimal, Low, Medium) is sent as `reasoning.effort`; Auto sends nothing and lets the model decide.
 If your primary fails (too many requests, rejected key, timeout, server error), every other provider
 with a key and a model is tried in turn, in that order, until one answers. A provider that answers
 "too many requests" (429) sits out for the time it asks for, or 2 minutes, and is skipped meanwhile.
 **Home** shows a rate-limit bar for each translator: the fill is what's left, an amber tick marks 20%,
 **Almost** means under 20% left, and a striped red bar means **Resting** after "too many requests": Groq reports requests left today and tokens left this minute,
-OpenRouter reports free requests left today (checked when the app opens and on Check connection,
-sending only the key), and Gemini only says so once it's limited. The same dots are in the floating
+OpenRouter reports free requests left today on a free model (checked when the app opens and on Check connection,
+sending only the key; a paid model shows **Paid**, since it has no daily limit), and Gemini only says so once it's limited. The same dots are in the floating
 card's ⋯ menu. Free tiers have daily limits and may use what you send to improve their models.
+When every translator fails, the card lists each one's own reason (for example "OpenRouter: model not
+available with these settings · Gemini: too many requests, resting").
 
 ## Privacy
 
@@ -184,7 +191,9 @@ The **Release** workflow runs the unit tests, builds a signed APK named
 | "App not installed" / package conflict | An old build signed with another key is installed; uninstall it once |
 | The bar doesn't appear | Check the service is still on (updates can switch it off); in chats the card is always on; elsewhere the 文 bubble shows only when Arabic, Chinese, Korean or Japanese text is on screen |
 | Messages stop being detected after an Instagram update | Instagram changed its screen layout; open an issue with a screenshot |
-| "Free-tier limit reached" / 429 | Failed messages retry by themselves (the card shows a countdown); tap **Try again** or the **↻** refresh icon to retry now (it waits while every translator is resting and shows when they're back). Check the rate limits on **Home**; add another provider's key as fallback; keep quick mode on; turn pronunciation off |
+| "Too many requests, resting" / 429 | Failed messages retry by themselves (the card shows a countdown); tap **Try again** or the **↻** refresh icon to retry now (it waits while every translator is resting and shows when they're back). Check the rate limits on **Home**; add another provider's key as fallback; keep quick mode on; turn pronunciation off |
+| "Model not available with these settings" (OpenRouter) | No host for that model accepts the app's answer format or the Thinking setting: set **Thinking** to Auto, or pick another model from **All models** |
+| "Out of credit" (402, OpenRouter) | Your OpenRouter balance is used up: top up at openrouter.ai, or tap a model under **Free** |
 | "The API key was rejected" | Re-enter the key in **Translators** and tap **Check connection** |
 | Translations are slow | The time per message shows on the bar; try Groq as primary provider |
 

@@ -3,12 +3,16 @@ package io.github.jvytrbl.dmtranslator.core
 import io.github.jvytrbl.dmtranslator.core.translate.FreeDailyRequests
 import io.github.jvytrbl.dmtranslator.core.translate.LlmRequest
 import io.github.jvytrbl.dmtranslator.core.translate.ModelIds
+import io.github.jvytrbl.dmtranslator.core.translate.ModelInfo
 import io.github.jvytrbl.dmtranslator.core.translate.ModelListResult
+import io.github.jvytrbl.dmtranslator.core.translate.ModelPrice
 import io.github.jvytrbl.dmtranslator.core.translate.OpenAiCompatibleProvider
 import io.github.jvytrbl.dmtranslator.core.translate.OpenAiSpec
+import io.github.jvytrbl.dmtranslator.core.translate.OpenRouterIds
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderError
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderResult
+import io.github.jvytrbl.dmtranslator.core.translate.ReasoningEffort
 import io.github.jvytrbl.dmtranslator.core.translate.ResponseKind
 import io.github.jvytrbl.dmtranslator.core.translate.TokenUsage
 import io.github.jvytrbl.dmtranslator.core.translate.UsageSink
@@ -23,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigDecimal
 
 class OpenAiCompatibleProviderTest {
     private val http = FakeHttp()
@@ -91,7 +96,7 @@ class OpenAiCompatibleProviderTest {
         assertEquals(2_000L, f.retryAfterMs)
     }
 
-    @Test fun `OpenRouter offers only free text-only models that accept a response format`() = runTest {
+    @Test fun `OpenRouter offers free and paid text-only models that accept a response format and have a real price`() = runTest {
         val p = OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http.client(), "k", "x")
         http.enqueue(
             200,
@@ -102,11 +107,67 @@ class OpenAiCompatibleProviderTest {
               {"id":"d/free-no-format:free","pricing":{"prompt":"0","completion":"0"},"architecture":{"output_modalities":["text"]},"supported_parameters":["temperature"]},
               {"id":"e/no-pricing","architecture":{"output_modalities":["text"]},"supported_parameters":["response_format"]},
               {"id":"f/music-preview","pricing":{"prompt":"0","completion":"0"},"architecture":{"output_modalities":["audio","text"]},"supported_parameters":["response_format"]},
-              {"id":"g/no-architecture","pricing":{"prompt":"0","completion":"0"},"supported_parameters":["response_format"]}
+              {"id":"g/no-architecture","pricing":{"prompt":"0","completion":"0"},"supported_parameters":["response_format"]},
+              {"id":"openrouter/auto","pricing":{"prompt":"-1","completion":"-1"},"architecture":{"output_modalities":["text"]},"supported_parameters":["response_format"]}
             ]}""",
         )
-        assertEquals(listOf("a/free-structured:free", "b/free-structured2:free"), (p.listModels() as ModelListResult.Ok).ids)
+        assertEquals(listOf("a/free-structured:free", "b/free-structured2:free", "c/paid"), (p.listModels() as ModelListResult.Ok).ids)
         assertEquals("/api/v1/models", http.captured.single().request.url.encodedPath)
+    }
+
+    @Test fun `OpenRouter reports each model's price per million tokens and whether it takes a thinking setting`() = runTest {
+        val p = OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http.client(), "k", "x")
+        http.enqueue(
+            200,
+            """{"data":[
+              {"id":"g/flash-lite","pricing":{"prompt":"0.00000025","completion":"0.0000015"},"architecture":{"output_modalities":["text"]},"supported_parameters":["response_format","reasoning"]},
+              {"id":"m/free:free","pricing":{"prompt":"0","completion":"0"},"architecture":{"output_modalities":["text"]},"supported_parameters":["structured_outputs"]}
+            ]}""",
+        )
+        val info = (p.listModels() as ModelListResult.Ok).info
+        assertEquals(ModelInfo("g/flash-lite", ModelPrice(BigDecimal("0.25"), BigDecimal("1.5")), thinking = true), info["g/flash-lite"])
+        assertTrue(info["m/free:free"]!!.price!!.free)
+        assertFalse(info["m/free:free"]!!.thinking)
+        assertFalse(info["g/flash-lite"]!!.price!!.free)
+    }
+
+    @Test fun `OpenRouter sends the chosen thinking effort, and nothing on Auto`() = runTest {
+        for ((effort, wire) in listOf(ReasoningEffort.NONE to "none", ReasoningEffort.MINIMAL to "minimal", ReasoningEffort.LOW to "low", ReasoningEffort.MEDIUM to "medium")) {
+            http.enqueue(200, ok)
+            OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http.client(), "k", "g/flash-lite", effort = effort)
+                .complete(LlmRequest("s", "u", ResponseKind.INCOMING))
+            val body = Json.parseToJsonElement(http.captured.last().body).jsonObject
+            assertEquals(wire, body["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+            assertEquals(true, body["provider"]!!.jsonObject["require_parameters"]!!.jsonPrimitive.boolean)
+        }
+        http.enqueue(200, ok)
+        OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http.client(), "k", "g/flash-lite").complete(LlmRequest("s", "u", ResponseKind.INCOMING))
+        assertNull(Json.parseToJsonElement(http.captured.last().body).jsonObject["reasoning"])
+    }
+
+    @Test fun `Mistral never gets an OpenRouter thinking field`() = runTest {
+        http.enqueue(200, ok)
+        OpenAiCompatibleProvider(OpenAiSpec.MISTRAL, http.client(), "k", "mistral-saba-latest", effort = ReasoningEffort.LOW)
+            .complete(LlmRequest("s", "u", ResponseKind.INCOMING))
+        assertNull(Json.parseToJsonElement(http.captured.single().body).jsonObject["reasoning"])
+    }
+
+    @Test fun `402 means out of credit, not a bad request`() = runTest {
+        val p = OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http.client(), "k", "g/flash-lite")
+        http.enqueue(402, "{}")
+        assertEquals(ProviderError.NO_CREDIT, (p.complete(LlmRequest("s", "u", ResponseKind.INCOMING)) as ProviderResult.Failure).error)
+    }
+
+    @Test fun `OpenRouter ids - routing shortcuts point at the listed model, and free ones are recognised`() {
+        assertEquals("g/flash-lite", OpenRouterIds.listed("g/flash-lite:nitro"))
+        assertEquals("g/flash-lite", OpenRouterIds.listed("g/flash-lite:floor"))
+        assertEquals("m/x:free", OpenRouterIds.listed("m/x:free"))
+        assertEquals("g/flash-lite", OpenRouterIds.listed("g/flash-lite"))
+        assertTrue(OpenRouterIds.isFree("m/x:free"))
+        assertTrue(OpenRouterIds.isFree("openrouter/free"))
+        assertFalse(OpenRouterIds.isFree("g/flash-lite"))
+        assertFalse(OpenRouterIds.isFree("g/flash-lite:nitro"))
+        assertFalse(OpenRouterIds.isFree(""))
     }
 
     @Test fun `Mistral lists every model id from its models endpoint`() = runTest {

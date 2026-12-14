@@ -62,6 +62,7 @@ internal suspend fun OkHttpClient.send(request: Request): HttpOutcome = withCont
 internal fun errorForStatus(code: Int): ProviderError = when {
     code == 429 -> ProviderError.RATE_LIMITED
     code == 401 || code == 403 -> ProviderError.AUTH
+    code == 402 -> ProviderError.NO_CREDIT
     code == 404 -> ProviderError.NOT_FOUND
     code in 500..599 -> ProviderError.SERVER
     else -> ProviderError.BAD_REQUEST

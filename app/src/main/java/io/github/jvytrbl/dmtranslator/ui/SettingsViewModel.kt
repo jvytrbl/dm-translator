@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import io.github.jvytrbl.dmtranslator.AppContainer
 import io.github.jvytrbl.dmtranslator.core.translate.ConnectionReport
 import io.github.jvytrbl.dmtranslator.core.translate.GroqEffort
+import io.github.jvytrbl.dmtranslator.core.translate.ModelInfo
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
+import io.github.jvytrbl.dmtranslator.core.translate.ReasoningEffort
 import io.github.jvytrbl.dmtranslator.core.translate.ThinkingLevel
 import io.github.jvytrbl.dmtranslator.core.usage.BudgetState
 import io.github.jvytrbl.dmtranslator.core.usage.DayUsage
@@ -60,7 +62,26 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun saveModel(id: ProviderId, model: String) = viewModelScope.launch {
         _message.value = if (container.settings.setModel(id, model)) "${id.label()} model saved" else "Invalid model ID"
+        if (id == ProviderId.OPENROUTER) container.refreshQuota()
     }
+
+    /** Saves [model] and checks that translator alone with it (one sample request). */
+    fun tryModel(id: ProviderId, model: String) {
+        if (_test.value == TestState.Running) return
+        viewModelScope.launch {
+            if (!container.settings.setModel(id, model)) {
+                _message.value = "Invalid model ID"
+                return@launch
+            }
+            testConnection(only = id)
+        }
+    }
+
+    fun setOpenrouterEffort(effort: ReasoningEffort) = viewModelScope.launch { container.settings.setOpenrouterEffort(effort) }
+
+    /** Every model OpenRouter offered at the last check, with prices; kept while a new check runs. */
+    private val _models = MutableStateFlow<List<ModelInfo>>(emptyList())
+    val models: StateFlow<List<ModelInfo>> = _models.asStateFlow()
 
     fun setThinking(level: ThinkingLevel) = viewModelScope.launch { container.settings.setThinkingLevel(level) }
 
@@ -89,7 +110,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun refreshQuota() = viewModelScope.launch { container.refreshQuota() }
 
-    fun testConnection() {
+    /** Checks every saved key, or only [only]'s. */
+    fun testConnection(only: ProviderId? = null) {
         if (_test.value == TestState.Running) return
         _test.value = TestState.Running
         viewModelScope.launch {
@@ -97,10 +119,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             val reports = ArrayList<ConnectionReport>()
             val unreadable = ArrayList<ProviderId>()
             for (id in ProviderId.entries) {
-                if (!s.hasKey(id)) continue
+                if (!s.hasKey(id) || (only != null && id != only)) continue
                 val provider = container.provider(id, s)
                 if (provider == null) unreadable += id else reports += container.connectionTester.test(provider, s.modelFor(id))
             }
+            reports.firstOrNull { it.provider == ProviderId.OPENROUTER && it.models.isNotEmpty() }?.let { _models.value = it.models }
             _test.value = if (reports.isEmpty() && unreadable.isEmpty()) TestState.NoKey else TestState.Done(reports, unreadable)
             container.refreshQuota()
         }

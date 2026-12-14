@@ -9,6 +9,7 @@ import io.github.jvytrbl.dmtranslator.core.translate.GroqProvider
 import io.github.jvytrbl.dmtranslator.core.translate.HttpClientFactory
 import io.github.jvytrbl.dmtranslator.core.translate.OpenAiCompatibleProvider
 import io.github.jvytrbl.dmtranslator.core.translate.OpenAiSpec
+import io.github.jvytrbl.dmtranslator.core.translate.OpenRouterIds
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderChain
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.core.translate.RequestGate
@@ -73,11 +74,16 @@ class AppContainer(app: Application) {
 
     /**
      * Asks OpenRouter how many free-model requests are left today (sends only the key). Called when
-     * Settings opens and on Test connection; between those the tracker counts down by itself.
+     * Settings opens and on Test connection; between those the tracker counts down by itself. A paid
+     * model has no daily cap, so then the free count is dropped instead of counted down.
      */
     suspend fun refreshQuota() {
         val s = settings.current()
         if (!s.hasKey(ProviderId.OPENROUTER)) return
+        if (!OpenRouterIds.isFree(s.openrouterModel)) {
+            quota.clearRequests(ProviderId.OPENROUTER)
+            return
+        }
         val p = provider(ProviderId.OPENROUTER, s) as? OpenAiCompatibleProvider ?: return
         p.freeDailyRequests()?.let { quota.setFreeDaily(ProviderId.OPENROUTER, it) }
     }
@@ -89,7 +95,8 @@ class AppContainer(app: Application) {
             ProviderId.GEMINI -> GeminiProvider(http, key, s.geminiModel, s.thinkingLevel, usageSink)
             ProviderId.GROQ -> GroqProvider(http, key, s.groqModel, s.groqEffort, usageSink)
             ProviderId.MISTRAL -> OpenAiCompatibleProvider(OpenAiSpec.MISTRAL, http, key, s.mistralModel, usageSink)
-            ProviderId.OPENROUTER -> OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http, key, s.openrouterModel, usageSink)
+            ProviderId.OPENROUTER ->
+                OpenAiCompatibleProvider(OpenAiSpec.OPENROUTER, http, key, s.openrouterModel, usageSink, effort = s.openrouterEffort)
         }
     }
 

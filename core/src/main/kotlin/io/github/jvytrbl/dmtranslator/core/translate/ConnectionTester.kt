@@ -20,7 +20,13 @@ sealed interface TranslationCheck {
     data class Failed(val reason: FailureReason) : TranslationCheck
 }
 
-data class ConnectionReport(val provider: ProviderId, val model: ModelCheck, val translation: TranslationCheck)
+/** [models]: what the provider offers, with prices, when it reports them (OpenRouter), for picking another. */
+data class ConnectionReport(
+    val provider: ProviderId,
+    val model: ModelCheck,
+    val translation: TranslationCheck,
+    val models: List<ModelInfo> = emptyList(),
+)
 
 /**
  * Checks a provider against the live API: the model id must appear in the provider's own
@@ -34,13 +40,16 @@ class ConnectionTester(
     private val quota: QuotaSink = QuotaSink.None,
 ) {
     suspend fun test(provider: TranslationProvider, modelId: String): ConnectionReport {
-        val modelCheck = when (val list = provider.listModels()) {
+        val list = provider.listModels()
+        val models = (list as? ModelListResult.Ok)?.let { ok -> ok.ids.mapNotNull { ok.info[it] } }.orEmpty()
+        val listed = if (provider.id == ProviderId.OPENROUTER) OpenRouterIds.listed(modelId) else modelId
+        val modelCheck = when (list) {
             is ModelListResult.Failed -> ModelCheck.ListFailed(list.error)
             is ModelListResult.Ok ->
-                if (modelId in list.ids) ModelCheck.Found
+                if (listed in list.ids) ModelCheck.Found
                 else ModelCheck.NotFound(suggest(provider.id, list.ids))
         }
-        if (modelCheck != ModelCheck.Found) return ConnectionReport(provider.id, modelCheck, TranslationCheck.NotRun)
+        if (modelCheck != ModelCheck.Found) return ConnectionReport(provider.id, modelCheck, TranslationCheck.NotRun, models)
 
         val chain = ProviderChain(provider, null, gate, requestConfig, log, quota = quota)
         val service = TranslationService(chain, config, log)
@@ -50,14 +59,16 @@ class ConnectionTester(
             is IncomingOutcome.Failed -> TranslationCheck.Failed(o.reason)
             is IncomingOutcome.Skipped -> TranslationCheck.NotRun
         }
-        return ConnectionReport(provider.id, modelCheck, check)
+        return ConnectionReport(provider.id, modelCheck, check, models)
     }
 
     private fun suggest(id: ProviderId, ids: List<String>): List<String> = when (id) {
         ProviderId.GEMINI -> ids.filter { it.contains("flash") }.sorted()
         // Saba (built for Arabic) first.
         ProviderId.MISTRAL -> ids.sortedWith(compareBy<String> { !it.contains("saba") }.thenBy { it })
-        ProviderId.GROQ, ProviderId.OPENROUTER -> ids.sorted()
+        ProviderId.GROQ -> ids.sorted()
+        // Free ones only here; paid ones are picked from the full list, with their prices.
+        ProviderId.OPENROUTER -> ids.filter(OpenRouterIds::isFree).sorted()
     }.take(MAX_SUGGESTIONS)
 
     companion object {

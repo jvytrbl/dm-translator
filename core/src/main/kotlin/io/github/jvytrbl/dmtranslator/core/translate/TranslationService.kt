@@ -17,12 +17,20 @@ import io.github.jvytrbl.dmtranslator.core.validate.ValidatedSuggestion
 import io.github.jvytrbl.dmtranslator.core.validate.ValidationFailure
 
 sealed interface FailureReason {
-    /** [provider]: the one whose error is shown; [tried]: every provider tried, in order (empty if unknown). */
-    data class Provider(val error: ProviderError, val provider: ProviderId? = null, val tried: List<ProviderId> = emptyList()) : FailureReason
+    /**
+     * [provider]: the one whose error is shown; [tried]: every provider tried, in order (empty if unknown);
+     * [errors]: what each one in [tried] failed with, in the same order.
+     */
+    data class Provider(
+        val error: ProviderError,
+        val provider: ProviderId? = null,
+        val tried: List<ProviderId> = emptyList(),
+        val errors: List<ProviderError> = emptyList(),
+    ) : FailureReason
     data class Validation(val failure: ValidationFailure) : FailureReason
 }
 
-internal fun ChainResult.Failure.reason() = FailureReason.Provider(error, provider, tried)
+internal fun ChainResult.Failure.reason() = FailureReason.Provider(error, provider, tried, errors)
 
 sealed interface IncomingOutcome {
     val candidate: IncomingCandidate

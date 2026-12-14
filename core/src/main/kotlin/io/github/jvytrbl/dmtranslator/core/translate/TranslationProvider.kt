@@ -14,6 +14,22 @@ enum class ThinkingLevel { OFF, MINIMAL, LOW, MEDIUM, HIGH }
 /** Groq `reasoning_effort` for the openai/gpt-oss models (Groq's default is medium). */
 enum class GroqEffort { LOW, MEDIUM, HIGH }
 
+/**
+ * OpenRouter `reasoning.effort` (OpenRouterTeam/typescript-sdk, ChatRequestEffort). [DEFAULT] sends no
+ * reasoning field, so the model decides; [wire] is the value sent otherwise.
+ */
+enum class ReasoningEffort(val wire: String?) {
+    DEFAULT(null), NONE("none"), MINIMAL("minimal"), LOW("low"), MEDIUM("medium"),
+}
+
+/** US dollars per million tokens, from a model list's per-token price strings. */
+data class ModelPrice(val inputPerM: java.math.BigDecimal, val outputPerM: java.math.BigDecimal) {
+    val free: Boolean get() = inputPerM.signum() == 0 && outputPerM.signum() == 0
+}
+
+/** One model a provider offers. [price] and [thinking] are known for OpenRouter only. */
+data class ModelInfo(val id: String, val price: ModelPrice? = null, val thinking: Boolean = false)
+
 /** Token counts a provider reported for one request: prompt sent, visible answer, hidden thinking. */
 data class TokenUsage(val input: Long, val output: Long, val thinking: Long) {
     val total: Long get() = input + output + thinking
@@ -49,6 +65,8 @@ internal fun JsonObject.long(name: String): Long? = (this[name] as? JsonPrimitiv
 
 enum class ProviderError {
     RATE_LIMITED, SERVER, AUTH, BAD_REQUEST, NOT_FOUND, NETWORK, TIMEOUT,
+    /** 402: the account has no credit left for a paid model (OpenRouter). */
+    NO_CREDIT,
     EMPTY_RESPONSE, BLOCKED, MALFORMED_ENVELOPE, NOT_CONFIGURED,
     /** The daily token budget is used up; no request was sent. */
     BUDGET_REACHED,
@@ -78,7 +96,8 @@ sealed interface ProviderResult {
 }
 
 sealed interface ModelListResult {
-    data class Ok(val ids: List<String>) : ModelListResult
+    /** [info]: price and thinking support per id, where the provider reports them (OpenRouter). */
+    data class Ok(val ids: List<String>, val info: Map<String, ModelInfo> = emptyMap()) : ModelListResult
     data class Failed(val error: ProviderError, val httpStatus: Int? = null) : ModelListResult
 }
 
@@ -96,4 +115,19 @@ object ModelIds {
         ProviderId.GEMINI, ProviderId.MISTRAL -> GEMINI.matches(id)
         ProviderId.GROQ, ProviderId.OPENROUTER -> GROQ.matches(id) && !id.contains("..")
     }
+}
+
+/** OpenRouter model id rules (openrouter.ai/docs: model variants, free models). */
+object OpenRouterIds {
+    /** Routing shortcuts that may end an id: `:nitro` (fastest host), `:floor` (cheapest), `:exacto`. */
+    private val ROUTING = setOf("nitro", "floor", "exacto")
+
+    /** The listed model an id refers to, without a routing shortcut. */
+    fun listed(id: String): String {
+        val suffix = id.substringAfterLast(':', "")
+        return if (suffix in ROUTING) id.substringBeforeLast(':') else id
+    }
+
+    /** Free models end in `:free`; `openrouter/free` picks one of them. */
+    fun isFree(id: String): Boolean = listed(id).let { it.endsWith(":free") || it == "openrouter/free" }
 }

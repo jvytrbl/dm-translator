@@ -45,9 +45,10 @@ fun tickingNow(everyMs: Long = 15_000): Long {
 internal val WarnFraction: Float = QuotaConfig().warnFraction.toFloat()
 
 /** One plain line for a translator's state: lists, the picker menu. */
-internal fun statusLine(id: ProviderId, q: ProviderQuota?, now: Long): String {
+internal fun statusLine(id: ProviderId, q: ProviderQuota?, now: Long, paid: Boolean = false): String {
     val quota = q ?: ProviderQuota()
     if (quota.coolingDown(now)) return "Resting until ${clock(quota.coolingUntil!!)}"
+    if (paid) return "Paid model, uses your credit"
     val left = quota.requestsLeftNow(now)
     if (left != null) {
         val free = if (id == ProviderId.OPENROUTER) " free" else ""
@@ -59,7 +60,9 @@ internal fun statusLine(id: ProviderId, q: ProviderQuota?, now: Long): String {
 }
 
 /** Why there are no numbers, per translator. */
-internal fun noNumbersReason(id: ProviderId): String = when (id) {
+internal fun noNumbersReason(id: ProviderId, paid: Boolean = false): String = if (paid) {
+    "Paid model: no daily limit. Each message uses a little of your OpenRouter credit."
+} else when (id) {
     ProviderId.GEMINI -> "Gemini doesn't say how much is left. It shows Resting if it says \"too many requests\"."
     ProviderId.MISTRAL -> "Mistral doesn't say how much is left. It shows Resting if it says \"too many requests\"."
     ProviderId.GROQ -> "Numbers appear after the next Groq request."

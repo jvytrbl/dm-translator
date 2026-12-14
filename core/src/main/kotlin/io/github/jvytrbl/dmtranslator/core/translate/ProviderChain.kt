@@ -42,13 +42,15 @@ sealed interface ChainResult {
 
     /**
      * Every provider failed. [error] and [provider] are the one to show (a rejected key first, since
-     * only the user can fix it; otherwise the last one tried); [tried] lists each provider tried, in order.
+     * only the user can fix it; otherwise the last one tried); [tried] lists each provider tried, in order,
+     * and [errors] what each of them failed with, in the same order.
      */
     data class Failure(
         val error: ProviderError,
         val httpStatus: Int? = null,
         val provider: ProviderId? = null,
         val tried: List<ProviderId> = emptyList(),
+        val errors: List<ProviderError> = emptyList(),
     ) : ChainResult
 }
 
@@ -99,7 +101,7 @@ class ProviderChain(
         }
         val (id, shown) = failures.firstOrNull { it.second.error == ProviderError.AUTH } ?: failures.lastOrNull()
             ?: return ChainResult.Failure(ProviderError.NOT_CONFIGURED)
-        return ChainResult.Failure(shown.error, shown.httpStatus, id, failures.map { it.first })
+        return ChainResult.Failure(shown.error, shown.httpStatus, id, failures.map { it.first }, failures.map { it.second.error })
     }
 
     private suspend fun callWithRetry(p: TranslationProvider, request: LlmRequest, hasNext: Boolean): ProviderResult {

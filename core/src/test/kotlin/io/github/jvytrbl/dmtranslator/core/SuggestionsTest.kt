@@ -122,7 +122,7 @@ class SuggestionsTest {
         val e = Env(this, config)
         e.gemini.fail(ProviderError.AUTH, 401)
         val out = e.service.suggestReplies(pipeline.prepareIncoming(listOf("هلا"), false), TargetLang.GULF_ARABIC)
-        assertEquals(SuggestOutcome.Failed(FailureReason.Provider(ProviderError.AUTH, ProviderId.GEMINI, listOf(ProviderId.GEMINI))), out)
+        assertEquals(SuggestOutcome.Failed(FailureReason.Provider(ProviderError.AUTH, ProviderId.GEMINI, listOf(ProviderId.GEMINI), listOf(ProviderError.AUTH))), out)
         assertEquals(1, e.gemini.requests.size)
     }
 

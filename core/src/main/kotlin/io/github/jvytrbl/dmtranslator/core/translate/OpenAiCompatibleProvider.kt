@@ -2,6 +2,7 @@ package io.github.jvytrbl.dmtranslator.core.translate
 
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -16,6 +17,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.math.BigDecimal
 
 /**
  * What differs between OpenAI-style chat-completions services. Endpoints and fields come from each
@@ -28,33 +30,54 @@ class OpenAiSpec(
     val extra: JsonObjectBuilder.() -> Unit = {},
     /** Which entries of the model list to offer. */
     val offer: (JsonObject) -> Boolean = { true },
+    /** Price and thinking support of a model list entry, where the list reports them. */
+    val describe: (JsonObject) -> ModelInfo? = { null },
 ) {
     companion object {
         /** Mistral La Plateforme: POST /v1/chat/completions, GET /v1/models. */
         val MISTRAL = OpenAiSpec(ProviderId.MISTRAL, "https://api.mistral.ai/v1/")
 
         /**
-         * OpenRouter: POST /api/v1/chat/completions, GET /api/v1/models. Only free models (prompt and
-         * completion price "0") that answer in text only (architecture.output_modalities, which keeps out
-         * e.g. music models) and accept a response format are offered, and requests may only be
-         * routed to hosts that honour every parameter sent (provider.require_parameters).
+         * OpenRouter: POST /api/v1/chat/completions, GET /api/v1/models. Free and paid models are offered
+         * if they answer in text only (architecture.output_modalities, which keeps out e.g. music models),
+         * accept a response format, and have a real price (routers such as openrouter/auto report "-1").
+         * Requests may only be routed to hosts that honour every parameter sent (provider.require_parameters).
          */
         val OPENROUTER = OpenAiSpec(
             ProviderId.OPENROUTER,
             "https://openrouter.ai/api/v1/",
             extra = { putJsonObject("provider") { put("require_parameters", true) } },
-            offer = ::isFreeWithStructuredOutput,
+            offer = ::isTextWithStructuredOutput,
+            describe = ::openRouterInfo,
         )
 
-        internal fun isFreeWithStructuredOutput(model: JsonObject): Boolean {
-            val pricing = model["pricing"] as? JsonObject ?: return false
-            fun zero(name: String) = (pricing[name] as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()?.signum() == 0
-            val params = (model["supported_parameters"] as? JsonArray).orEmpty()
-                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-            val outputs = ((model["architecture"] as? JsonObject)?.get("output_modalities") as? JsonArray).orEmpty()
-                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-            return zero("prompt") && zero("completion") && outputs == listOf("text") &&
+        /** Pricing is in US dollars per token, as decimal strings (OpenRouter models API). */
+        private fun price(model: JsonObject, name: String): BigDecimal? =
+            ((model["pricing"] as? JsonObject)?.get(name) as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()
+
+        private fun strings(value: JsonElement?): List<String> =
+            (value as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+
+        internal fun isTextWithStructuredOutput(model: JsonObject): Boolean {
+            val prompt = price(model, "prompt") ?: return false
+            val completion = price(model, "completion") ?: return false
+            val params = strings(model["supported_parameters"])
+            val outputs = strings((model["architecture"] as? JsonObject)?.get("output_modalities"))
+            return prompt.signum() >= 0 && completion.signum() >= 0 && outputs == listOf("text") &&
                 ("response_format" in params || "structured_outputs" in params)
+        }
+
+        private val MILLION = BigDecimal(1_000_000)
+
+        internal fun openRouterInfo(model: JsonObject): ModelInfo? {
+            val id = (model["id"] as? JsonPrimitive)?.contentOrNull ?: return null
+            val prompt = price(model, "prompt") ?: return null
+            val completion = price(model, "completion") ?: return null
+            return ModelInfo(
+                id = id,
+                price = ModelPrice(prompt.multiply(MILLION).stripTrailingZeros(), completion.multiply(MILLION).stripTrailingZeros()),
+                thinking = "reasoning" in strings(model["supported_parameters"]),
+            )
         }
     }
 }
@@ -70,6 +93,8 @@ class OpenAiCompatibleProvider(
     private val model: String,
     private val usage: UsageSink = UsageSink.None,
     private val baseUrl: HttpUrl = spec.baseUrl.toHttpUrl(),
+    /** OpenRouter only: sent as `reasoning.effort` unless it is [ReasoningEffort.DEFAULT]. */
+    private val effort: ReasoningEffort = ReasoningEffort.DEFAULT,
 ) : TranslationProvider {
 
     override val id: ProviderId = spec.id
@@ -91,6 +116,7 @@ class OpenAiCompatibleProvider(
                     put("strict", false)
                 }
             }
+            effort.wire?.takeIf { id == ProviderId.OPENROUTER }?.let { e -> putJsonObject("reasoning") { put("effort", e) } }
             spec.extra(this)
         }
         val url = baseUrl.newBuilder().addPathSegments("chat/completions").build()
@@ -166,10 +192,11 @@ class OpenAiCompatibleProvider(
         } catch (_: SerializationException) {
             null
         } ?: return ModelListResult.Failed(ProviderError.MALFORMED_ENVELOPE)
-        val ids = (root["data"] as? JsonArray).orEmpty()
+        val offered = (root["data"] as? JsonArray).orEmpty()
             .mapNotNull { it as? JsonObject }
             .filter(spec.offer)
-            .mapNotNull { (it["id"] as? JsonPrimitive)?.contentOrNull }
-        return ModelListResult.Ok(ids)
+        val ids = offered.mapNotNull { (it["id"] as? JsonPrimitive)?.contentOrNull }
+        val info = offered.mapNotNull(spec.describe).associateBy { it.id }
+        return ModelListResult.Ok(ids, info)
     }
 }

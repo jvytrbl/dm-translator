@@ -14,7 +14,9 @@ import io.github.jvytrbl.dmtranslator.core.translate.GeminiProvider
 import io.github.jvytrbl.dmtranslator.core.translate.GroqEffort
 import io.github.jvytrbl.dmtranslator.core.translate.GroqProvider
 import io.github.jvytrbl.dmtranslator.core.translate.ModelIds
+import io.github.jvytrbl.dmtranslator.core.translate.OpenRouterIds
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
+import io.github.jvytrbl.dmtranslator.core.translate.ReasoningEffort
 import io.github.jvytrbl.dmtranslator.core.translate.ThinkingLevel
 import io.github.jvytrbl.dmtranslator.security.KeystoreCipher
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,8 @@ data class AppSettings(
     val openrouterModel: String = "",
     val thinkingLevel: ThinkingLevel = ThinkingLevel.MINIMAL,
     val groqEffort: GroqEffort = GroqEffort.LOW,
+    /** OpenRouter thinking; DEFAULT sends nothing, so the model decides. */
+    val openrouterEffort: ReasoningEffort = ReasoningEffort.DEFAULT,
     val arabiziEnabled: Boolean = false,
     val backTranslationEnabled: Boolean = true,
     val compareEnabled: Boolean = false,
@@ -65,6 +69,9 @@ data class AppSettings(
         ProviderId.OPENROUTER -> hasOpenrouterKey
     }
 
+    /** OpenRouter set to a paid model: no daily cap, and each request uses the account's credit. */
+    fun paid(id: ProviderId): Boolean = id == ProviderId.OPENROUTER && ready(id) && !OpenRouterIds.isFree(openrouterModel)
+
     /** A provider can be used once it has a key and a valid model. */
     fun ready(id: ProviderId): Boolean = hasKey(id) && ModelIds.isValid(id, modelFor(id))
 
@@ -88,6 +95,7 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
             openrouterModel = p[OPENROUTER_MODEL]?.takeIf { ModelIds.isValid(ProviderId.OPENROUTER, it) } ?: "",
             thinkingLevel = p[THINKING]?.let { runCatching { ThinkingLevel.valueOf(it) }.getOrNull() } ?: ThinkingLevel.MINIMAL,
             groqEffort = p[GROQ_EFFORT]?.let { runCatching { GroqEffort.valueOf(it) }.getOrNull() } ?: GroqEffort.LOW,
+            openrouterEffort = p[OPENROUTER_EFFORT]?.let { runCatching { ReasoningEffort.valueOf(it) }.getOrNull() } ?: ReasoningEffort.DEFAULT,
             arabiziEnabled = p[ARABIZI] ?: false,
             backTranslationEnabled = p[BACK_TRANSLATION] ?: true,
             compareEnabled = p[COMPARE] ?: false,
@@ -143,6 +151,8 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
 
     suspend fun setGroqEffort(effort: GroqEffort) = store.edit { it[GROQ_EFFORT] = effort.name }
 
+    suspend fun setOpenrouterEffort(effort: ReasoningEffort) = store.edit { it[OPENROUTER_EFFORT] = effort.name }
+
     suspend fun setArabizi(enabled: Boolean) = store.edit { it[ARABIZI] = enabled }
 
     suspend fun setBackTranslation(enabled: Boolean) = store.edit { it[BACK_TRANSLATION] = enabled }
@@ -196,6 +206,7 @@ class SettingsRepository(context: Context, private val cipher: KeystoreCipher) {
         val OPENROUTER_MODEL = stringPreferencesKey("openrouter_model")
         val THINKING = stringPreferencesKey("thinking_level")
         val GROQ_EFFORT = stringPreferencesKey("groq_reasoning_effort")
+        val OPENROUTER_EFFORT = stringPreferencesKey("openrouter_reasoning_effort")
         val ARABIZI = booleanPreferencesKey("arabizi_enabled")
         val BACK_TRANSLATION = booleanPreferencesKey("back_translation_enabled")
         val COMPARE = booleanPreferencesKey("compare_enabled")

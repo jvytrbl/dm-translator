@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,13 +47,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jvytrbl.dmtranslator.core.translate.ConnectionReport
 import io.github.jvytrbl.dmtranslator.core.translate.GroqEffort
 import io.github.jvytrbl.dmtranslator.core.translate.ModelCheck
+import io.github.jvytrbl.dmtranslator.core.translate.ModelInfo
+import io.github.jvytrbl.dmtranslator.core.translate.OpenRouterIds
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
+import io.github.jvytrbl.dmtranslator.core.translate.ReasoningEffort
 import io.github.jvytrbl.dmtranslator.core.translate.ThinkingLevel
 import io.github.jvytrbl.dmtranslator.core.translate.TranslationCheck
 import io.github.jvytrbl.dmtranslator.core.usage.ProviderQuota
 import io.github.jvytrbl.dmtranslator.settings.AppSettings
 import io.github.jvytrbl.dmtranslator.ui.theme.Dm
 import io.github.jvytrbl.dmtranslator.ui.theme.DmType
+import java.math.BigDecimal
 
 @Composable
 fun TranslatorsScreen(s: AppSettings, vm: SettingsViewModel, nav: Nav) {
@@ -71,7 +76,7 @@ fun TranslatorsScreen(s: AppSettings, vm: SettingsViewModel, nav: Nav) {
         QueueRow(
             mark = "${i + 1}",
             id = id,
-            detail = if (s.ready(id)) statusLine(id, quota[id], now) else "Needs a model. Open to pick one.",
+            detail = if (s.ready(id)) statusLine(id, quota[id], now, s.paid(id)) else "Needs a model. Open to pick one.",
             detailColor = detailColor(quota[id], now, s.ready(id)),
             end = if (id == s.primary) "Main" else null,
             onClick = { nav.openProvider(id) },
@@ -165,7 +170,7 @@ private fun MainPicker(s: AppSettings, quota: Map<ProviderId, ProviderQuota>, no
                             val detail = when {
                                 !s.hasKey(id) -> "Add a key first"
                                 !s.ready(id) -> "Needs a model first"
-                                else -> statusLine(id, quota[id], now)
+                                else -> statusLine(id, quota[id], now, s.paid(id))
                             }
                             Row(
                                 Modifier.fillMaxWidth().clip(Dm.ShapeTab)
@@ -211,7 +216,7 @@ fun ProviderPage(id: ProviderId, s: AppSettings, vm: SettingsViewModel, onBack: 
         when {
             !s.hasKey(id) -> "Not connected yet."
             !s.ready(id) -> "Key saved. Pick a model below."
-            else -> statusLine(id, quota[id], now) + if (id == s.primary) " · main" else ""
+            else -> statusLine(id, quota[id], now, s.paid(id)) + if (id == s.primary) " · main" else ""
         },
         Modifier.padding(bottom = 28.dp),
         style = DmType.Body,
@@ -257,7 +262,7 @@ fun ProviderPage(id: ProviderId, s: AppSettings, vm: SettingsViewModel, onBack: 
         )
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Hint(
-                if (id == ProviderId.OPENROUTER) "Only free models are listed." else "Check connection lists the models you can use.",
+                if (id == ProviderId.OPENROUTER) "Free or paid. Check connection lists them all below." else "Check connection lists the models you can use.",
                 Modifier.weight(1f),
             )
             if (value != current) QuietButton("Save model", onClick = { vm.saveModel(id, value) }, color = Dm.Accent)
@@ -278,18 +283,124 @@ fun ProviderPage(id: ProviderId, s: AppSettings, vm: SettingsViewModel, onBack: 
             Segmented(GroqEffort.entries, s.groqEffort, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, vm::setGroqEffort)
             Hint("For gpt-oss models. Low is fastest; raise it if slang comes out wrong.", Modifier.padding(top = 10.dp))
         }
+        ProviderId.OPENROUTER -> if (s.hasKey(id)) {
+            Spacer(Modifier.height(28.dp))
+            GroupLabel("Thinking")
+            Segmented(ReasoningEffort.entries, s.openrouterEffort, { it.label() }, vm::setOpenrouterEffort)
+            Hint(
+                "Auto lets the model decide. Off or Minimal is fastest and cheapest. Only for models tagged \"thinks\"; " +
+                    "if Check connection then fails, go back to Auto.",
+                Modifier.padding(top = 10.dp),
+            )
+        }
         else -> Unit
     }
 
     if (s.hasKey(id)) {
         GlassButton(
             if (test == TestState.Running) "Checking…" else "Check connection",
-            onClick = vm::testConnection,
+            onClick = { vm.testConnection(only = id) },
             enabled = test != TestState.Running,
             modifier = Modifier.padding(top = 28.dp),
         )
-        TestResults(test, only = id, useModel = { p, m -> vm.saveModel(p, m) })
+        TestResults(test, only = id, useModel = vm::tryModel)
+        if (id == ProviderId.OPENROUTER) {
+            val models by vm.models.collectAsStateWithLifecycle()
+            ModelBrowser(models, current = s.openrouterModel, busy = test == TestState.Running, onPick = { vm.tryModel(id, it) })
+        }
     }
+}
+
+private fun ReasoningEffort.label(): String = when (this) {
+    ReasoningEffort.DEFAULT -> "Auto"
+    ReasoningEffort.NONE -> "Off"
+    ReasoningEffort.MINIMAL -> "Minimal"
+    ReasoningEffort.LOW -> "Low"
+    ReasoningEffort.MEDIUM -> "Medium"
+}
+
+// ---------- OpenRouter model list ----------
+
+private const val MODEL_PAGE = 25
+
+/** "$0.25", "$0.075", "$2.50": dollars per million tokens. */
+private fun dollars(perM: BigDecimal): String =
+    "$" + (if (perM.scale() < 2) perM.setScale(2) else perM).toPlainString()
+
+/**
+ * Every model OpenRouter offers, split into Free and Paid (cheapest first), with a search box.
+ * Tapping one saves it and checks it with one sample message. [current] is marked.
+ */
+@Composable
+private fun ModelBrowser(models: List<ModelInfo>, current: String, busy: Boolean, onPick: (String) -> Unit) {
+    if (models.isEmpty()) return
+    val free = remember(models) { models.filter { it.price?.free == true }.sortedBy { it.id } }
+    val paid = remember(models) {
+        models.filter { it.price?.free == false }.sortedWith(compareBy({ it.price!!.inputPerM + it.price!!.outputPerM }, { it.id }))
+    }
+    var showPaid by remember { mutableStateOf(!OpenRouterIds.isFree(current)) }
+    var query by remember { mutableStateOf("") }
+    var shown by remember(showPaid, query) { mutableIntStateOf(MODEL_PAGE) }
+    var fastest by remember { mutableStateOf(current.endsWith(":nitro")) }
+    val listed = OpenRouterIds.listed(current)
+
+    Spacer(Modifier.height(32.dp))
+    GroupLabel("All models", end = "${free.size} free · ${paid.size} paid")
+    Segmented(listOf(false, true), showPaid, { if (it) "Paid" else "Free" }, { showPaid = it })
+    Hint(
+        if (showPaid) "Uses your OpenRouter credit. Price per million tokens: what you send · what comes back. " +
+            "One message is about 1,000 tokens each way."
+        else "No cost. Daily limit: 50 requests, or 1,000 once you've bought credit. Busy at peak times.",
+        Modifier.padding(top = 10.dp, bottom = 10.dp),
+    )
+    if (showPaid) {
+        ToggleRow("Fastest server", "Adds :nitro, so OpenRouter picks the quickest host. Can cost a little more.", fastest) { fastest = it }
+    }
+    OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        placeholder = { Text("Search: gemini, qwen, gpt, deepseek…") },
+        singleLine = true,
+        shape = Dm.Shape,
+        colors = fieldColors(),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+    )
+    val q = query.trim().lowercase()
+    val matches = (if (showPaid) paid else free).filter { q.isEmpty() || it.id.lowercase().contains(q) }
+    if (matches.isEmpty()) Hint("No model matches.", Modifier.padding(top = 12.dp))
+    Column(Modifier.padding(top = 8.dp)) {
+        matches.take(shown).forEach { m ->
+            val chosen = m.id == listed
+            Row(
+                Modifier.fillMaxWidth().clip(Dm.ShapeInner)
+                    .let { if (chosen) it.background(Dm.Accent.copy(alpha = 0.12f)) else it }
+                    .clickable(enabled = !busy) { onPick(if (fastest && showPaid) m.id + ":nitro" else m.id) }
+                    .padding(horizontal = 10.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(m.id, style = DmType.Small, color = if (chosen) Dm.Accent else Dm.Text)
+                    val price = m.price
+                    if (price != null && !price.free) {
+                        Text("${dollars(price.inputPerM)} in · ${dollars(price.outputPerM)} out", style = DmType.Tiny, color = Dm.Muted)
+                    }
+                }
+                if (m.thinking) {
+                    Spacer(Modifier.width(8.dp))
+                    Tag("thinks", TagKind.Plain)
+                }
+                if (chosen) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(DmIcons.Check, contentDescription = "In use", tint = Dm.Accent, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+    if (matches.size > shown) {
+        QuietButton("Show ${minOf(MODEL_PAGE, matches.size - shown)} more of ${matches.size - shown}", onClick = { shown += MODEL_PAGE }, color = Dm.Accent)
+    }
+    Hint("Tap a model to use it. It's checked with one sample message.", Modifier.padding(top = 8.dp))
 }
 
 @Composable
@@ -312,7 +423,7 @@ private fun ProviderId.keyNote(): String? = when (this) {
     ProviderId.GEMINI -> "Free key at aistudio.google.com."
     ProviderId.GROQ -> "Free key at console.groq.com."
     ProviderId.MISTRAL -> "Free Experiment plan at console.mistral.ai. Mistral may use what you send to improve its models. Saba is built for Arabic."
-    ProviderId.OPENROUTER -> "Key at openrouter.ai. Free models have daily limits, and some may keep prompts for training."
+    ProviderId.OPENROUTER -> "Key at openrouter.ai. Free models have daily limits, and some may keep prompts for training. Paid models use the credit you bought there."
 }
 
 // ---------- Check connection results ----------
