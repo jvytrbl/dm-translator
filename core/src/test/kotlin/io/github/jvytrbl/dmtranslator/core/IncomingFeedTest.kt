@@ -153,6 +153,56 @@ class IncomingFeedTest {
         assertTrue(e.feed.entries.value.single().state is EntryState.Done)
     }
 
+    @Test fun `retry now retries a failure before the cooldown ends`() = runTest {
+        val e = Env(this, FeedConfig(failedRetryMs = 30_000))
+        e.respond = { b -> b.map { IncomingOutcome.Failed(it, FailureReason.Provider(ProviderError.RATE_LIMITED)) } }
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        e.respond = { b -> b.map { ok(it) } }
+        advanceTimeBy(1_000)
+        e.feed.retryNow()
+        runCurrent()
+        assertEquals(2, e.calls.size)
+        assertTrue(e.feed.entries.value.single().state is EntryState.Done)
+    }
+
+    @Test fun `retry now with a key retries only that message`() = runTest {
+        val e = Env(this, FeedConfig(failedRetryMs = 30_000))
+        e.respond = { b -> b.map { IncomingOutcome.Failed(it, FailureReason.Provider(ProviderError.TIMEOUT)) } }
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD))
+        runCurrent()
+        e.respond = { b -> b.map { ok(it) } }
+        val first = e.feed.entries.value.first().key
+        e.feed.retryNow(first)
+        runCurrent()
+        assertEquals(listOf(Fixtures.KHAYES), e.calls.last())
+        assertTrue(e.feed.entries.value[0].state is EntryState.Done)
+        assertTrue(e.feed.entries.value[1].state is EntryState.Failed)
+    }
+
+    @Test fun `retry now leaves translated messages alone`() = runTest {
+        val e = Env(this)
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        e.feed.retryNow()
+        runCurrent()
+        assertEquals(1, e.calls.size)
+    }
+
+    @Test fun `retryAt is when the next automatic retry happens, and clears after success`() = runTest {
+        val e = Env(this, FeedConfig(failedRetryMs = 30_000))
+        assertEquals(null, e.feed.retryAt.value)
+        e.respond = { b -> b.map { IncomingOutcome.Failed(it, FailureReason.Provider(ProviderError.RATE_LIMITED)) } }
+        advanceTimeBy(5_000)
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(testScheduler.currentTime + 30_000, e.feed.retryAt.value)
+        e.respond = { b -> b.map { ok(it) } }
+        e.feed.retryNow()
+        runCurrent()
+        assertEquals(null, e.feed.retryAt.value)
+    }
+
     @Test fun `no provider configured shows not-configured failure`() = runTest {
         val e = Env(this)
         e.respond = { null }

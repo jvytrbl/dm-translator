@@ -145,11 +145,20 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
             val now = tickingNow()
             val quota = ProviderId.entries.filter { appSettings.hasKey(it) }
                 .map { it to (quotaState[it] ?: ProviderQuota()).level(now) }
+            val dmRetryAt by feed.retryAt.collectAsStateWithLifecycle()
+            val browseRetryAt by browseFeed.retryAt.collectAsStateWithLifecycle()
+            val resting = restingUntil(appSettings, quotaState, tickingNow(1_000))
             DmTranslatorTheme {
                 if (mode == ScreenMode.DM) {
-                    Panel(dmEntries, paused, collapsed, reply, appSettings.pronunciation, budget, this, allowSuggest = app.suggest, quota = quota)
+                    Panel(
+                        dmEntries, paused, collapsed, reply, appSettings.pronunciation, budget, this,
+                        allowSuggest = app.suggest, quota = quota, retry = RetryInfo(dmRetryAt, resting),
+                    )
                 } else {
-                    Panel(browseEntries, paused, !browseOpen, reply, appSettings.pronunciation, budget, this, browse, quota = quota)
+                    Panel(
+                        browseEntries, paused, !browseOpen, reply, appSettings.pronunciation, budget, this, browse,
+                        quota = quota, retry = RetryInfo(browseRetryAt, resting),
+                    )
                 }
             }
         }
@@ -266,6 +275,27 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     }
 
     override fun translateNew() = translateBrowse()
+
+    /** When every ready translator is cooling down after "too many requests": the earliest one back. Else null. */
+    private fun restingUntil(s: AppSettings, quota: Map<ProviderId, ProviderQuota>, now: Long): Long? {
+        val ready = s.inLine().filter { s.ready(it) }
+        if (ready.isEmpty() || ready.any { quota[it]?.coolingDown(now) != true }) return null
+        return ready.mapNotNull { quota[it]?.coolingUntil }.minOrNull()
+    }
+
+    private fun activeFeed() = if (model.mode.value == ScreenMode.DM) feed else browseFeed
+
+    /** Try again: retries now unless every translator is resting (then the card shows when they're back). */
+    override fun retry(key: String?) {
+        if (restingUntil(settings, container.quota.state.value, System.currentTimeMillis()) != null) return
+        activeFeed().retryNow(key)
+    }
+
+    /** Refresh: read the screen again (local, no network), then retry what failed. */
+    override fun refresh() {
+        scheduler.onEvent()
+        retry(null)
+    }
 
     /** Top edge of the tallest scrollable node (the message list); falls back to below a typical header. */
     private fun messageListTop(root: AccessibilityNodeInfo): Int {

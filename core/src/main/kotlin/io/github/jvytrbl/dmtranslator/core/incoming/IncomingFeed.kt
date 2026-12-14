@@ -84,6 +84,11 @@ class IncomingFeed(
     private val _entries = MutableStateFlow<List<FeedEntry>>(emptyList())
     val entries: StateFlow<List<FeedEntry>> = _entries.asStateFlow()
 
+    private val _retryAt = MutableStateFlow<Long?>(null)
+
+    /** When failed messages on screen are next retried by themselves; null when none failed. */
+    val retryAt: StateFlow<Long?> = _retryAt.asStateFlow()
+
     /**
      * [candidates] in screen order (top to bottom); only the newest [FeedConfig.maxEntries] are kept.
      * [lines]: every readable line on screen in order (see InputPipeline.prepareContext), for background.
@@ -127,6 +132,17 @@ class IncomingFeed(
         screen = emptyList()
         lines = emptyList()
         publish()
+    }
+
+    /**
+     * "Try again" or refresh: retries failed messages now instead of after [FeedConfig.failedRetryMs].
+     * [key] retries one message; null retries every failed message on screen. Translated ones are left alone.
+     */
+    fun retryNow(key: String? = null) = synchronized(lock) {
+        screen.filter { (key == null || it.key == key) && it.key !in inFlight && cache[it.key] is Cached.Failed }
+            .forEach { cache.remove(it.key) }
+        publish()
+        kick()
     }
 
     fun clearScreen() = synchronized(lock) {
@@ -291,6 +307,9 @@ class IncomingFeed(
     }
 
     private fun publish() {
+        _retryAt.value = screen.mapNotNull { c ->
+            (cache[c.key] as? Cached.Failed)?.takeIf { c.key !in inFlight }?.let { it.at + config.failedRetryMs }
+        }.minOrNull()
         _entries.value = screen.map { c ->
             val state = when (val v = cache[c.key]) {
                 is Cached.Done -> EntryState.Done(v.result, v.compare, v.elapsedMs, v.details)

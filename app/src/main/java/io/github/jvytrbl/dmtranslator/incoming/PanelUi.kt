@@ -42,6 +42,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -81,6 +83,7 @@ import io.github.jvytrbl.dmtranslator.core.usage.QuotaLevel
 import io.github.jvytrbl.dmtranslator.ui.QuotaDot
 import io.github.jvytrbl.dmtranslator.ui.compact
 import io.github.jvytrbl.dmtranslator.ui.label
+import io.github.jvytrbl.dmtranslator.ui.tickingNow
 import io.github.jvytrbl.dmtranslator.outgoing.seconds
 import kotlinx.coroutines.delay
 import kotlin.math.hypot
@@ -107,11 +110,13 @@ fun Panel(
     allowSuggest: Boolean = true,
     /** Rate-limit light per provider with a key, shown in the ⋯ menu. */
     quota: List<Pair<ProviderId, QuotaLevel>> = emptyList(),
+    retry: RetryInfo = RetryInfo(),
 ) {
     if (collapsed) {
         Bubble(paused, browse?.onScreen ?: 0, actions)
         return
     }
+    CompositionLocalProvider(LocalRetry provides retry, LocalPanelActions provides actions) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(4.dp).popIn(),
         shape = RoundedCornerShape(16.dp),
@@ -119,7 +124,7 @@ fun Panel(
         shadowElevation = 6.dp,
     ) {
         Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
-            DragHandle(actions)
+            DragHandle(actions, showRefresh = reply == ReplyState.Idle)
             // Chat, reply, ideas and notices fade into each other instead of switching abruptly.
             AnimatedContent(
                 targetState = reply,
@@ -140,6 +145,7 @@ fun Panel(
                 }
             }
         }
+    }
     }
 }
 
@@ -222,9 +228,11 @@ private fun Modifier.windowDrag(actions: PanelActions, onTap: (() -> Unit)? = nu
 
 /** Top row: a wide grip to move the card anywhere, and a button to shrink it to the 文 bubble. */
 @Composable
-private fun DragHandle(actions: PanelActions) {
+private fun DragHandle(actions: PanelActions, showRefresh: Boolean) {
     Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.width(36.dp))
+        // Refresh: read the screen again and retry anything that failed.
+        if (showRefresh) Mini("↻", color = MaterialTheme.colorScheme.onSurfaceVariant, onClick = actions::refresh, label = "Refresh")
+        else Spacer(Modifier.width(36.dp))
         Box(Modifier.weight(1f).fillMaxHeight().windowDrag(actions), contentAlignment = Alignment.Center) {
             Box(Modifier.size(width = 40.dp, height = 4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
         }
@@ -263,11 +271,11 @@ private fun Bubble(paused: Boolean, count: Int, actions: PanelActions) {
 
 /** Small text control with a 32 dp tap target. */
 @Composable
-private fun Mini(text: String, color: Color = MaterialTheme.colorScheme.primary, onClick: () -> Unit) {
+private fun Mini(text: String, color: Color = MaterialTheme.colorScheme.primary, label: String? = null, onClick: () -> Unit) {
     Box(
         Modifier
             .sizeIn(minWidth = 32.dp, minHeight = 32.dp)
-            .clickable(onClick = onClick)
+            .clickable(onClickLabel = label, onClick = onClick)
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -382,6 +390,7 @@ private fun MessageBody(entry: FeedEntry, details: Boolean, showPronunciation: B
                         Text("Couldn't translate this one", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                     }
                     Note(state.reason.explain())
+                    RetryLine(entry.key, state.reason)
                 }
                 is EntryState.Done -> DoneBody(state, details, showPronunciation)
             }
@@ -683,8 +692,54 @@ private fun MessageSection(notice: Notice, actions: PanelActions) {
     }
 }
 
+/** When it will be tried again, and a Try again button. Waits while every translator is resting. */
+@Composable
+private fun RetryLine(key: String, reason: FailureReason) {
+    val info = LocalRetry.current
+    val actions = LocalPanelActions.current ?: return
+    if (!reason.retryHelps()) return
+    val now = tickingNow(1_000)
+    val resting = info.restingUntil?.takeIf { it > now }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val status = when {
+            resting != null -> "Every translator is resting. Back at ${clockTime(resting)}."
+            info.autoAt != null -> {
+                val secs = ((info.autoAt - now + 999) / 1000).coerceAtLeast(0)
+                if (secs > 0) "Trying again in ${secs}s." else "Trying again…"
+            }
+            else -> null
+        }
+        Text(
+            status.orEmpty(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { actions.retry(key) }, enabled = resting == null) {
+            Text(if (resting != null) "Back at ${clockTime(resting)}" else "Try again")
+        }
+    }
+}
+
+/** Errors a retry can fix. A rejected key or a missing key needs the user to act first. */
+private fun FailureReason.retryHelps(): Boolean = when (this) {
+    is FailureReason.Validation -> true
+    is FailureReason.Provider -> error !in setOf(ProviderError.AUTH, ProviderError.NOT_CONFIGURED, ProviderError.BUDGET_REACHED, ProviderError.BLOCKED)
+}
+
+private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("H:mm", java.util.Locale.US)
+
+private fun clockTime(ms: Long): String =
+    CLOCK.format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))
+
+/** Retry timing for the failed messages on the card. */
+internal val LocalRetry = staticCompositionLocalOf { RetryInfo() }
+
+/** The card's actions, for controls deep in the message body. */
+internal val LocalPanelActions = staticCompositionLocalOf<PanelActions?> { null }
+
 private fun FailureReason.explain(): String = when (this) {
-    is FailureReason.Validation -> "The answer didn't pass the safety checks, so it's hidden. Retrying automatically."
+    is FailureReason.Validation -> "The answer didn't pass the safety checks, so it's hidden."
     is FailureReason.Provider -> {
         val who = provider?.let { "${it.label()}: " }.orEmpty()
         val others = if (tried.size > 1) " (tried ${tried.joinToString { it.label() }})" else ""
@@ -693,14 +748,14 @@ private fun FailureReason.explain(): String = when (this) {
 }
 
 private fun ProviderError.explain(): String = when (this) {
-    ProviderError.RATE_LIMITED -> "Free-tier limit reached (too many requests). Retrying automatically."
-    ProviderError.NETWORK, ProviderError.TIMEOUT -> "No connection, or the service was too slow. Retrying automatically."
+    ProviderError.RATE_LIMITED -> "Free-tier limit reached (too many requests)."
+    ProviderError.NETWORK, ProviderError.TIMEOUT -> "No connection, or the service was too slow."
     ProviderError.AUTH -> "The API key was rejected. Check it in DM Translator settings."
     ProviderError.NOT_CONFIGURED -> "No API key available. Open DM Translator and save your key."
-    ProviderError.UNEXPECTED -> "Something went wrong in the app. Retrying automatically."
-    ProviderError.SERVER -> "The translation service had a problem. Retrying automatically."
+    ProviderError.UNEXPECTED -> "Something went wrong in the app."
+    ProviderError.SERVER -> "The translation service had a problem."
     ProviderError.BLOCKED -> "The service refused this message."
     ProviderError.BUDGET_REACHED -> "Today's token budget is used up, so nothing was sent."
     ProviderError.BAD_REQUEST, ProviderError.NOT_FOUND, ProviderError.EMPTY_RESPONSE,
-    ProviderError.MALFORMED_ENVELOPE -> "The request failed (${name.lowercase()}). Retrying automatically."
+    ProviderError.MALFORMED_ENVELOPE -> "The request failed (${name.lowercase()})."
 }

@@ -68,4 +68,17 @@ interface PanelActions {
     fun requestDetails(key: String)
     fun translateNew()
     fun clearMemory()
+
+    /** "Try again" on one failed message ([key]), or every failed message (null). */
+    fun retry(key: String?)
+
+    /** Refresh icon: read the screen again now and retry what failed. */
+    fun refresh()
 }
+
+/**
+ * Retry timing for failed messages. [autoAt]: when they are retried by themselves.
+ * [restingUntil]: set when every ready translator is cooling down after "too many requests";
+ * nothing is sent until then, and Try again waits too.
+ */
+data class RetryInfo(val autoAt: Long? = null, val restingUntil: Long? = null)

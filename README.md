@@ -184,7 +184,7 @@ The **Release** workflow runs the unit tests, builds a signed APK named
 | "App not installed" / package conflict | An old build signed with another key is installed; uninstall it once |
 | The bar doesn't appear | Check the service is still on (updates can switch it off); in chats the card is always on; elsewhere the 文 bubble shows only when Arabic, Chinese, Korean or Japanese text is on screen |
 | Messages stop being detected after an Instagram update | Instagram changed its screen layout; open an issue with a screenshot |
-| "Free-tier limit reached" / 429 | Check the rate limits on **Home**; add another provider's key as fallback; keep quick mode on; turn pronunciation off |
+| "Free-tier limit reached" / 429 | Failed messages retry by themselves (the card shows a countdown); tap **Try again** or the **↻** refresh icon to retry now (it waits while every translator is resting and shows when they're back). Check the rate limits on **Home**; add another provider's key as fallback; keep quick mode on; turn pronunciation off |
 | "The API key was rejected" | Re-enter the key in **Translators** and tap **Check connection** |
 | Translations are slow | The time per message shows on the bar; try Groq as primary provider |
 
