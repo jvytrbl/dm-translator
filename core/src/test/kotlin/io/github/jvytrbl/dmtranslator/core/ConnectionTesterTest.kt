@@ -64,6 +64,17 @@ class ConnectionTesterTest {
         assertTrue(p.requests.isEmpty())
     }
 
+    @Test fun `Check connection always really asks, and a pass clears a remembered failure`() = runTest {
+        val gate = RequestGate(0, { testScheduler.currentTime }) { delay(it) }
+        gate.markBroken(ProviderId.GEMINI, "", ProviderError.NOT_FOUND, 120_000)
+        val p = FakeProvider(ProviderId.GEMINI).succeed(good)
+        p.models = ModelListResult.Ok(listOf("gemini-3.5-flash"))
+        val r = ConnectionTester(ValidationConfig(), RequestConfig(), gate).test(p, "gemini-3.5-flash")
+        assertTrue(r.translation is TranslationCheck.Ok)
+        assertEquals(1, p.requests.size)
+        assertEquals(null, gate.brokenError(ProviderId.GEMINI, ""))
+    }
+
     @Test fun `bad key is reported from the model list`() = runTest {
         val p = FakeProvider(ProviderId.GROQ)
         p.models = ModelListResult.Failed(ProviderError.AUTH, 401)

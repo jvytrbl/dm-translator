@@ -39,6 +39,46 @@ class ProviderChainTest {
         assertEquals(ProviderError.AUTH, r.error)
     }
 
+    @Test fun `a failure only the user can fix is skipped for a while, then asked again`() = runTest {
+        val e = Env(this, cfg, withFallback = true)
+        e.gemini.fail(ProviderError.NOT_FOUND, 404)
+        e.groq.succeed("a").succeed("b")
+        assertEquals(ProviderId.GROQ, (e.chain.complete(req) as ChainResult.Success).provider)
+        assertEquals(ProviderId.GROQ, (e.chain.complete(req) as ChainResult.Success).provider)
+        assertEquals(1, e.gemini.requests.size) // skipped the second time
+        advanceTimeBy(cfg.brokenSkipMs + 1)
+        e.gemini.succeed("d")
+        assertEquals(ProviderId.GEMINI, (e.chain.complete(req) as ChainResult.Success).provider)
+        assertEquals(2, e.gemini.requests.size)
+    }
+
+    @Test fun `a skipped provider still shows its own reason when everything fails`() = runTest {
+        val e = Env(this, cfg, withFallback = true)
+        e.gemini.fail(ProviderError.NO_CREDIT, 402)
+        repeat(4) { e.groq.fail(ProviderError.SERVER, 500) }
+        e.chain.complete(req)
+        val r = e.chain.complete(req) as ChainResult.Failure
+        assertEquals(1, e.gemini.requests.size)
+        assertEquals(listOf(ProviderError.NO_CREDIT, ProviderError.SERVER), r.errors)
+    }
+
+    @Test fun `a server error is not remembered as broken`() = runTest {
+        val e = Env(this, cfg, withFallback = true)
+        e.gemini.fail(ProviderError.SERVER, 500).succeed("ok")
+        e.groq.succeed("a")
+        e.chain.complete(req)
+        assertEquals(ProviderId.GEMINI, (e.chain.complete(req) as ChainResult.Success).provider)
+    }
+
+    @Test fun `clearing remembered failures asks the provider again at once`() = runTest {
+        val e = Env(this, cfg, withFallback = true)
+        e.gemini.fail(ProviderError.AUTH, 401).succeed("ok")
+        e.groq.succeed("a")
+        e.chain.complete(req)
+        e.gate.clearBroken()
+        assertEquals(ProviderId.GEMINI, (e.chain.complete(req) as ChainResult.Success).provider)
+    }
+
     @Test fun `primary success uses one call`() = runTest {
         val e = Env(this, cfg, withFallback = true)
         e.gemini.succeed("ok")

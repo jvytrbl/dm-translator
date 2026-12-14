@@ -28,6 +28,8 @@ class GroqProvider(
 
     override val id: ProviderId = ProviderId.GROQ
 
+    override val setup: String get() = "$model|$effort|${apiKey.hashCode()}"
+
     override suspend fun complete(request: LlmRequest): ProviderResult {
         if (apiKey.isBlank() || !ModelIds.isValid(id, model)) return ProviderResult.Failure(ProviderError.NOT_CONFIGURED)
         val (schemaName, schema) = Schemas.groq(request.kind)

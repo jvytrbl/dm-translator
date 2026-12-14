@@ -112,7 +112,8 @@ class OpenAiCompatibleProviderTest {
             ]}""",
         )
         assertEquals(listOf("a/free-structured:free", "b/free-structured2:free", "c/paid"), (p.listModels() as ModelListResult.Ok).ids)
-        assertEquals("/api/v1/models", http.captured.single().request.url.encodedPath)
+        // The list filtered by the account's privacy settings and provider preferences.
+        assertEquals("/api/v1/models/user", http.captured.single().request.url.encodedPath)
     }
 
     @Test fun `OpenRouter reports each model's price per million tokens and whether it takes a thinking setting`() = runTest {
@@ -168,6 +169,15 @@ class OpenAiCompatibleProviderTest {
         assertFalse(OpenRouterIds.isFree("g/flash-lite"))
         assertFalse(OpenRouterIds.isFree("g/flash-lite:nitro"))
         assertFalse(OpenRouterIds.isFree(""))
+    }
+
+    @Test fun `OpenRouter accepts its latest aliases that start with a tilde, other providers don't`() {
+        assertTrue(ModelIds.isValid(ProviderId.OPENROUTER, "~recursive/flint-latest:free"))
+        assertTrue(ModelIds.isValid(ProviderId.OPENROUTER, "~google/gemini-flash-latest"))
+        assertFalse(ModelIds.isValid(ProviderId.OPENROUTER, "~~x/y"))
+        assertFalse(ModelIds.isValid(ProviderId.OPENROUTER, "~"))
+        assertFalse(ModelIds.isValid(ProviderId.OPENROUTER, "~../etc"))
+        assertFalse(ModelIds.isValid(ProviderId.GROQ, "~x/y"))
     }
 
     @Test fun `Mistral lists every model id from its models endpoint`() = runTest {

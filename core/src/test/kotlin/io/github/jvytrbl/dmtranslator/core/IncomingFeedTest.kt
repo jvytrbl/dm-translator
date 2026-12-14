@@ -34,7 +34,8 @@ class IncomingFeedTest {
     private fun ok(c: IncomingCandidate, translation: String = "T:" + c.text.length, alt: String? = null) =
         IncomingOutcome.Translated(c, ValidatedIncoming("m", translation, emptyList(), "neutral", alt, emptySet()))
 
-    private inner class Env(scope: TestScope, cfg: FeedConfig = FeedConfig()) {
+    /** One request per burst unless a test turns [FeedConfig.newestFirst] on; those tests are at the end. */
+    private inner class Env(scope: TestScope, cfg: FeedConfig = FeedConfig(newestFirst = false)) {
         val calls = mutableListOf<List<String>>()
         val contexts = mutableListOf<List<String>>()
         val compareCalls = mutableListOf<List<String>>()
@@ -330,7 +331,7 @@ class IncomingFeedTest {
     }
 
     @Test fun `each request carries the lines just before it as background, never the batch itself`() = runTest {
-        val e = Env(this, FeedConfig(contextMessages = 2))
+        val e = Env(this, FeedConfig(contextMessages = 2, newestFirst = false))
         val lines = pipeline.prepareContext(listOf("re1emy", "I see", "It's pretty comfy right?", Fixtures.KHAYES, "Ahaaa", Fixtures.TRANSLATOR_BAD))
         e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD), lines)
         runCurrent()
@@ -385,5 +386,28 @@ class IncomingFeedTest {
         e.feed.onScreen(cands(Fixtures.KHAYES))
         runCurrent()
         assertEquals(listOf(listOf(Fixtures.KHAYES), listOf(Fixtures.KHAYES)), e.calls)
+    }
+
+    @Test fun `newest first - the newest message goes alone first, then the rest together`() = runTest {
+        val e = Env(this, FeedConfig())
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD, Fixtures.LEARN_ARABIC))
+        runCurrent()
+        assertEquals(listOf(listOf(Fixtures.LEARN_ARABIC), listOf(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD)), e.calls)
+        assertTrue(e.feed.entries.value.all { it.state is EntryState.Done })
+    }
+
+    @Test fun `newest first - the newest gets the older messages as background`() = runTest {
+        val e = Env(this, FeedConfig())
+        val lines = pipeline.prepareContext(listOf("hi", Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD))
+        e.feed.onScreen(cands(Fixtures.KHAYES, Fixtures.TRANSLATOR_BAD), lines)
+        runCurrent()
+        assertEquals(lines.take(2), e.contexts.first())
+    }
+
+    @Test fun `newest first - a single message is one request`() = runTest {
+        val e = Env(this, FeedConfig())
+        e.feed.onScreen(cands(Fixtures.KHAYES))
+        runCurrent()
+        assertEquals(listOf(listOf(Fixtures.KHAYES)), e.calls)
     }
 }

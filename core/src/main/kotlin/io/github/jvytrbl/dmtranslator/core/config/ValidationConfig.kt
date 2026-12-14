@@ -69,13 +69,19 @@ data class ValidationConfig(
 data class RequestConfig(
     val minIntervalMs: Long = 2_000,
     val connectTimeoutMs: Long = 10_000,
-    val readTimeoutMs: Long = 20_000,
-    val callTimeoutMs: Long = 45_000,
+    /** A translator that sends nothing back for this long is given up on, and the next one is tried. */
+    val readTimeoutMs: Long = 10_000,
+    val callTimeoutMs: Long = 20_000,
     val retryBackoffMs: Long = 1_000,
     /** Cooldown after a 429 that carries no Retry-After: the provider is skipped for this long. */
     val defaultRateLimitBlockMs: Long = 120_000,
     /** Longest Retry-After we will wait for when no fallback provider exists. */
     val maxRetryAfterWaitMs: Long = 15_000,
+    /**
+     * After a failure only the user can fix (rejected key, model not available, no credit), that
+     * provider is skipped for this long with the same setup, instead of being tried first every time.
+     */
+    val brokenSkipMs: Long = 120_000,
 )
 
 /** When the rate-limit tracker calls a provider "almost limited". */
@@ -94,6 +100,11 @@ data class FeedConfig(
     val failedRetryMs: Long = 30_000,
     /** Earlier lines on screen sent with each request as background (never translated): topic, he/she vs it. */
     val contextMessages: Int = 4,
+    /**
+     * With several untranslated messages, the newest goes alone first so it shows sooner; the rest
+     * follow in one request. Costs one extra request per burst.
+     */
+    val newestFirst: Boolean = true,
     /** Each background line is cut to this many characters to keep requests small. */
     val contextMaxChars: Int = 300,
     /** A stored translation not seen on screen for this long is dropped, and redone with fresh context if it comes back. */

@@ -103,6 +103,13 @@ sealed interface ModelListResult {
 
 interface TranslationProvider {
     val id: ProviderId
+
+    /**
+     * What this provider is set up with (model, thinking, which key), so a failure only the user can
+     * fix is remembered for this setup only: changing the model or key tries it again at once.
+     * Never contains the key itself.
+     */
+    val setup: String get() = ""
     suspend fun complete(request: LlmRequest): ProviderResult
     suspend fun listModels(): ModelListResult
 }
@@ -110,10 +117,13 @@ interface TranslationProvider {
 object ModelIds {
     private val GEMINI = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
     private val GROQ = Regex("^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+    /** OpenRouter also has "latest" aliases that start with `~`, e.g. `~vendor/model-latest`. */
+    private val OPENROUTER = Regex("^~?[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 
     fun isValid(provider: ProviderId, id: String): Boolean = when (provider) {
         ProviderId.GEMINI, ProviderId.MISTRAL -> GEMINI.matches(id)
-        ProviderId.GROQ, ProviderId.OPENROUTER -> GROQ.matches(id) && !id.contains("..")
+        ProviderId.GROQ -> GROQ.matches(id) && !id.contains("..")
+        ProviderId.OPENROUTER -> OPENROUTER.matches(id) && !id.contains("..")
     }
 }
 

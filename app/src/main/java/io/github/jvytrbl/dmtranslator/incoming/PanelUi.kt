@@ -782,7 +782,7 @@ private fun ProviderError.explain(): String = when (this) {
     ProviderError.BLOCKED -> "The service refused this message."
     ProviderError.BUDGET_REACHED -> "Today's token budget is used up, so nothing was sent."
     ProviderError.NO_CREDIT -> "Out of credit. Top up at openrouter.ai or pick a free model."
-    ProviderError.NOT_FOUND -> "Model not available with these settings. Check it in DM Translator."
+    ProviderError.NOT_FOUND -> "This model isn't available to your account with these settings. Open DM Translator and pick another, or set Thinking to Auto."
     ProviderError.BAD_REQUEST, ProviderError.EMPTY_RESPONSE,
     ProviderError.MALFORMED_ENVELOPE -> "The request failed (${name.lowercase()})."
 }

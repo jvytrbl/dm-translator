@@ -7,7 +7,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Enforces a minimum interval between requests to each provider, and Retry-After blocks. */
+/**
+ * Enforces a minimum interval between requests to each provider, Retry-After blocks, and remembers
+ * failures only the user can fix (per provider setup) so they're skipped for a while.
+ */
 class RequestGate(
     private val minIntervalMs: Long,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
@@ -17,6 +20,22 @@ class RequestGate(
     private val lock = Any()
     private val lastStart = HashMap<ProviderId, Long>()
     private val blockedUntil = HashMap<ProviderId, Long>()
+    private class Broken(val setup: String, val until: Long, val error: ProviderError)
+    private val broken = HashMap<ProviderId, Broken>()
+
+    /** The error [id] last failed with in a way only the user can fix, if that was with [setup] and recent. */
+    fun brokenError(id: ProviderId, setup: String): ProviderError? = synchronized(lock) {
+        broken[id]?.takeIf { it.setup == setup && it.until > now() }?.error
+    }
+
+    fun markBroken(id: ProviderId, setup: String, error: ProviderError, durationMs: Long) = synchronized(lock) {
+        broken[id] = Broken(setup, now() + durationMs, error)
+    }
+
+    /** Forgets remembered failures: [id]'s, or every provider's. */
+    fun clearBroken(id: ProviderId? = null) = synchronized(lock) {
+        if (id == null) broken.clear() else broken.remove(id)
+    }
 
     fun blockedForMs(id: ProviderId): Long = synchronized(lock) {
         ((blockedUntil[id] ?: 0L) - now()).coerceAtLeast(0L)
@@ -71,6 +90,8 @@ class ProviderChain(
     /** False once the daily token budget is used up: then nothing is sent to any provider. */
     private val budgetAllows: suspend () -> Boolean = { true },
     private val quota: QuotaSink = QuotaSink.None,
+    /** False for Check connection: always really asks, and a success clears a remembered failure. */
+    private val skipBroken: Boolean = true,
 ) {
     constructor(
         primary: TranslationProvider,
@@ -82,7 +103,8 @@ class ProviderChain(
         sleep: suspend (Long) -> Unit = { delay(it) },
         budgetAllows: suspend () -> Boolean = { true },
         quota: QuotaSink = QuotaSink.None,
-    ) : this(listOfNotNull(primary, fallback), gate, config, log, now, sleep, budgetAllows, quota)
+        skipBroken: Boolean = true,
+    ) : this(listOfNotNull(primary, fallback), gate, config, log, now, sleep, budgetAllows, quota, skipBroken)
 
     suspend fun complete(request: LlmRequest): ChainResult {
         if (!budgetAllows()) {
@@ -105,6 +127,7 @@ class ProviderChain(
     }
 
     private suspend fun callWithRetry(p: TranslationProvider, request: LlmRequest, hasNext: Boolean): ProviderResult {
+        if (skipBroken) gate.brokenError(p.id, p.setup)?.let { return ProviderResult.Failure(it) }
         val blocked = gate.blockedForMs(p.id)
         if (blocked > 0) {
             if (hasNext || blocked > config.maxRetryAfterWaitMs) return ProviderResult.Failure(ProviderError.RATE_LIMITED)
@@ -135,13 +158,20 @@ class ProviderChain(
         var cooldown: Long? = null
         if (r is ProviderResult.Failure) {
             log.log(LogEvent.REQUEST_FAILED, p.id, reason = r.error, httpStatus = r.httpStatus)
+            if (r.error in USER_FIXABLE) gate.markBroken(p.id, p.setup, r.error, config.brokenSkipMs)
             if (r.error == ProviderError.RATE_LIMITED) {
                 cooldown = r.retryAfterMs ?: config.defaultRateLimitBlockMs
                 gate.block(p.id, cooldown)
                 log.log(LogEvent.RATE_LIMIT_BLOCK, p.id, httpStatus = r.httpStatus)
             }
         }
+        if (r is ProviderResult.Success) gate.clearBroken(p.id)
         quota.record(p.id, r, cooldown)
         return r
+    }
+
+    private companion object {
+        /** Failures that won't go away until the user changes something (key, model, credit). */
+        val USER_FIXABLE = setOf(ProviderError.AUTH, ProviderError.NOT_FOUND, ProviderError.NO_CREDIT)
     }
 }

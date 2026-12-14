@@ -288,6 +288,7 @@ class DmAccessibilityService : AccessibilityService(), PanelActions {
     /** Try again: retries now unless every translator is resting (then the card shows when they're back). */
     override fun retry(key: String?) {
         if (restingUntil(settings, container.quota.state.value, System.currentTimeMillis()) != null) return
+        container.clearSkipped()
         activeFeed().retryNow(key)
     }
 

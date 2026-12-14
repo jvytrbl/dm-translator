@@ -51,6 +51,9 @@ class AppContainer(app: Application) {
     val settings = SettingsRepository(app, KeystoreCipher())
     private val http = HttpClientFactory.create(requestConfig)
     private val gate = RequestGate(requestConfig.minIntervalMs)
+
+    /** Try again / refresh: ask translators skipped after a failure only the user could fix (maybe fixed now). */
+    fun clearSkipped() = gate.clearBroken()
     val log = AndroidDiagnosticsLog
     val usage = UsageRepository(app)
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)

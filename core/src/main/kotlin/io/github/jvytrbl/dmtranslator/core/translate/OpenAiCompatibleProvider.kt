@@ -32,13 +32,17 @@ class OpenAiSpec(
     val offer: (JsonObject) -> Boolean = { true },
     /** Price and thinking support of a model list entry, where the list reports them. */
     val describe: (JsonObject) -> ModelInfo? = { null },
+    /** Path of the model list, under [baseUrl]. */
+    val modelsPath: String = "models",
 ) {
     companion object {
         /** Mistral La Plateforme: POST /v1/chat/completions, GET /v1/models. */
         val MISTRAL = OpenAiSpec(ProviderId.MISTRAL, "https://api.mistral.ai/v1/")
 
         /**
-         * OpenRouter: POST /api/v1/chat/completions, GET /api/v1/models. Free and paid models are offered
+         * OpenRouter: POST /api/v1/chat/completions, GET /api/v1/models/user: the model list filtered by the
+         * account's provider preferences and privacy settings (OpenRouterTeam/typescript-sdk,
+         * modelsListForUser), so a model the account can't route to isn't offered. Free and paid models are offered
          * if they answer in text only (architecture.output_modalities, which keeps out e.g. music models),
          * accept a response format, and have a real price (routers such as openrouter/auto report "-1").
          * Requests may only be routed to hosts that honour every parameter sent (provider.require_parameters).
@@ -49,6 +53,7 @@ class OpenAiSpec(
             extra = { putJsonObject("provider") { put("require_parameters", true) } },
             offer = ::isTextWithStructuredOutput,
             describe = ::openRouterInfo,
+            modelsPath = "models/user",
         )
 
         /** Pricing is in US dollars per token, as decimal strings (OpenRouter models API). */
@@ -98,6 +103,8 @@ class OpenAiCompatibleProvider(
 ) : TranslationProvider {
 
     override val id: ProviderId = spec.id
+
+    override val setup: String get() = "$model|$effort|${apiKey.hashCode()}"
 
     override suspend fun complete(request: LlmRequest): ProviderResult {
         if (apiKey.isBlank() || !ModelIds.isValid(id, model)) return ProviderResult.Failure(ProviderError.NOT_CONFIGURED)
@@ -182,7 +189,7 @@ class OpenAiCompatibleProvider(
 
     override suspend fun listModels(): ModelListResult {
         if (apiKey.isBlank()) return ModelListResult.Failed(ProviderError.NOT_CONFIGURED)
-        val url = baseUrl.newBuilder().addPathSegments("models").build()
+        val url = baseUrl.newBuilder().addPathSegments(spec.modelsPath).build()
         val out = http.send(Request.Builder().url(url).header("Authorization", "Bearer $apiKey").get().build())
         if (out is HttpOutcome.Failed) return ModelListResult.Failed(out.error)
         out as HttpOutcome.Response

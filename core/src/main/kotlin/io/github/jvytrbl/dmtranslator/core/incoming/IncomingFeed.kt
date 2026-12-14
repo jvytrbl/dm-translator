@@ -49,7 +49,7 @@ class CompareBatch(val providerLabel: String, val outcomes: List<IncomingOutcome
 /**
  * Mirrors the foreign-language messages currently on screen, translating each one once.
  * Results live in a memory-only cache; one batch is in flight at a time, holding every untranslated
- * message on screen (one request per burst). Each request also carries the few lines just before the
+ * message on screen (one request per burst), or with [FeedConfig.newestFirst] the newest alone first. Each request also carries the few lines just before the
  * batch as background ([FeedConfig.contextMessages]); they are never translated.
  *
  * @param translate returns null when no provider is configured. Its second argument is the background lines.
@@ -182,13 +182,17 @@ class IncomingFeed(
     }
 
     private suspend fun work() {
+        var first = true
         while (true) {
             var context: List<String> = emptyList()
             val batch = synchronized(lock) {
                 val t = now()
                 // Everything untranslated goes in one request: the instructions, the bulk of every
-                // request's tokens, are paid once per burst instead of once per message.
-                val b = screen.filter { needsWork(it, t) }
+                // request's tokens, are paid once per burst instead of once per message. With
+                // newestFirst, the newest goes alone first so it shows sooner; the rest follow.
+                val all = screen.filter { needsWork(it, t) }
+                val b = if (config.newestFirst && first && all.size > 1) listOf(all.last()) else all
+                first = false
                 if (b.isEmpty()) running = false else b.forEach { inFlight += it.key }
                 context = contextFor(b)
                 publish()

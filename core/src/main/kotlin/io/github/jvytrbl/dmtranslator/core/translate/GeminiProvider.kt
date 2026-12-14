@@ -29,6 +29,8 @@ class GeminiProvider(
 
     override val id: ProviderId = ProviderId.GEMINI
 
+    override val setup: String get() = "$model|$thinkingLevel|${apiKey.hashCode()}"
+
     override suspend fun complete(request: LlmRequest): ProviderResult {
         if (apiKey.isBlank() || !ModelIds.isValid(id, model)) return ProviderResult.Failure(ProviderError.NOT_CONFIGURED)
         val url = baseUrl.newBuilder().addPathSegments("v1beta/models").addPathSegment("$model:generateContent").build()

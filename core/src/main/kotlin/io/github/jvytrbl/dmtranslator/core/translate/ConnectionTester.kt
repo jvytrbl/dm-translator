@@ -51,7 +51,7 @@ class ConnectionTester(
         }
         if (modelCheck != ModelCheck.Found) return ConnectionReport(provider.id, modelCheck, TranslationCheck.NotRun, models)
 
-        val chain = ProviderChain(provider, null, gate, requestConfig, log, quota = quota)
+        val chain = ProviderChain(provider, null, gate, requestConfig, log, quota = quota, skipBroken = false)
         val service = TranslationService(chain, config, log)
         val candidates = InputPipeline(config).prepareIncoming(listOf(SAMPLE), arabiziEnabled = false)
         val check = when (val o = service.translateIncoming(candidates).single()) {
