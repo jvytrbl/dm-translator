@@ -2,35 +2,32 @@ package io.github.jvytrbl.dmtranslator.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,23 +36,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import io.github.jvytrbl.dmtranslator.core.translate.ProviderId
 import io.github.jvytrbl.dmtranslator.ui.theme.Dm
 import io.github.jvytrbl.dmtranslator.ui.theme.DmType
 
-enum class Tab(val label: String, val icon: ImageVector) {
-    HOME("Home", DmIcons.Home),
-    TRANSLATORS("Translators", DmIcons.Translators),
-    OPTIONS("Options", DmIcons.Options),
-    USAGE("Usage", DmIcons.Usage),
+enum class Tab(val label: String) {
+    HOME("Home"),
+    TRANSLATORS("Translators"),
+    OPTIONS("Options"),
+    USAGE("Usage"),
 }
 
 /** A page opened from a tab. Stored as a string so it survives rotation. */
@@ -104,10 +97,9 @@ fun AppShell(vm: SettingsViewModel) {
         )
     }
 
-    val haze = rememberHazeState()
-    CompositionLocalProvider(LocalHaze provides haze) {
+    run {
         Box(Modifier.fillMaxSize().background(Dm.Ink)) {
-            Box(Modifier.fillMaxSize().hazeSource(haze)) {
+            Box(Modifier.fillMaxSize()) {
                 Aura()
                 val s = settings
                 if (s != null) {
@@ -118,7 +110,7 @@ fun AppShell(vm: SettingsViewModel) {
                     ) { (t, p) ->
                         Column(
                             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                                .statusBarsPadding().navigationBarsPadding().padding(horizontal = 26.dp),
+                                .statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp),
                         ) {
                             val provider = Page.providerOf(p)
                             when {
@@ -137,38 +129,38 @@ fun AppShell(vm: SettingsViewModel) {
             }
             SnackbarHost(
                 snackbar,
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 22.dp, end = 22.dp, bottom = 92.dp),
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 22.dp, end = 22.dp, bottom = 80.dp),
             ) { data ->
-                Snackbar(data, shape = Dm.Shape, containerColor = Dm.GlassMenu.copy(alpha = 0.96f), contentColor = Dm.Text)
+                Snackbar(data, shape = Dm.ShapeInner, containerColor = Dm.Text, contentColor = Dm.Ink)
             }
             TabBar(
                 current = tab,
                 onSelect = { tab = it; page = null },
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 22.dp, end = 22.dp, bottom = 16.dp),
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }
 }
 
-private val ActiveRim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.08f)))
-
-/** Floating frosted bar. The active tab widens and shows its name. */
+/**
+ * Docked at the bottom, edge to edge, under a thin rule. Each tab is a dot and a mono label;
+ * the current one has a red dot and bright text.
+ */
 @Composable
 private fun TabBar(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
-    Glass(modifier.fillMaxWidth(), shape = Dm.ShapeBar, frosted = true) {
-        Row(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.fillMaxWidth().background(Dm.Ink)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Dm.Line))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp)) {
             Tab.entries.forEach { t ->
                 val on = t == current
-                val weight by animateFloatAsState(if (on) 2f else 1f, tween(260, easing = EaseOut), label = "tab")
-                val base = Modifier.weight(weight).clip(Dm.ShapeTab)
-                    .selectable(on, role = Role.Tab) { onSelect(t) }
-                    .let { if (on) it.background(Dm.GlassAccent).border(0.75.dp, ActiveRim, Dm.ShapeTab) else it }
-                Row(base.padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(t.icon, contentDescription = if (on) null else t.label, tint = if (on) Dm.Text else Dm.Muted, modifier = Modifier.size(21.dp))
-                    if (on) {
-                        Spacer(Modifier.width(7.dp))
-                        Text(t.label, style = DmType.Small.copy(fontWeight = DmType.Item.fontWeight), color = Dm.Text, maxLines = 1)
-                    }
+                val dot by animateColorAsState(if (on) Dm.Accent else Color.Transparent, tween(200), label = "dot")
+                Column(
+                    Modifier.weight(1f).selectable(on, role = Role.Tab) { onSelect(t) }.padding(top = 12.dp, bottom = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.size(8.dp).clip(Dm.ShapeDot).background(dot).border(1.3.dp, if (on) Dm.Accent else Dm.Faint, Dm.ShapeDot))
+                    Spacer(Modifier.height(7.dp))
+                    Text(t.label.uppercase(), style = DmType.Tag, color = if (on) Dm.Text else Dm.Muted, maxLines = 1)
                 }
             }
         }

@@ -1,5 +1,14 @@
 package io.github.jvytrbl.dmtranslator.incoming
 
+import io.github.jvytrbl.dmtranslator.ui.theme.Dm
+import io.github.jvytrbl.dmtranslator.ui.grain
+import io.github.jvytrbl.dmtranslator.ui.ArrowCircle
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import android.view.MotionEvent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -20,7 +29,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,7 +44,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -120,12 +127,14 @@ fun Panel(
     CompositionLocalProvider(LocalRetry provides retry, LocalPanelActions provides actions) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(4.dp).popIn(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shadowElevation = 6.dp,
     ) {
-        Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
-            DragHandle(actions, showRefresh = reply == ReplyState.Idle)
+        Column {
+        DragHandle(actions, showRefresh = reply == ReplyState.Idle)
+        Column(Modifier.padding(start = 12.dp, end = 4.dp, bottom = 10.dp)) {
             // Chat, reply, ideas and notices fade into each other instead of switching abruptly.
             AnimatedContent(
                 targetState = reply,
@@ -145,6 +154,7 @@ fun Panel(
                     }
                 }
             }
+        }
         }
     }
     }
@@ -227,17 +237,54 @@ private fun Modifier.windowDrag(actions: PanelActions, onTap: (() -> Unit)? = nu
     return pointerInteropFilter(onTouchEvent = drag::onTouch)
 }
 
-/** Top row: a wide grip to move the card anywhere, and a button to shrink it to the 文 bubble. */
+/**
+ * Top strip, on the poster's grainy red gradient: a wide grip to move the card anywhere,
+ * refresh, and a button to shrink it to the 文 bubble.
+ */
 @Composable
 private fun DragHandle(actions: PanelActions, showRefresh: Boolean) {
-    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().height(36.dp).grain(0.38f).background(StripBrush).padding(start = 8.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         // Refresh: read the screen again and retry anything that failed.
-        if (showRefresh) Mini("↻", color = MaterialTheme.colorScheme.onSurfaceVariant, onClick = actions::refresh, label = "Refresh")
+        if (showRefresh) Mini("↻", color = Dm.Text, onClick = actions::refresh, label = "Refresh")
         else Spacer(Modifier.width(36.dp))
         Box(Modifier.weight(1f).fillMaxHeight().windowDrag(actions), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(width = 40.dp, height = 4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
+            Box(Modifier.size(width = 40.dp, height = 4.dp).background(Dm.Text.copy(alpha = 0.55f), CircleShape))
         }
-        Mini("—", color = MaterialTheme.colorScheme.onSurfaceVariant, onClick = actions::toggleCollapse)
+        Mini("—", color = Dm.Text, onClick = actions::toggleCollapse)
+    }
+}
+
+private val StripBrush = Brush.horizontalGradient(
+    0f to Dm.Ink, 0.35f to Dm.Ember, 0.72f to Dm.Flame, 1f to Dm.Glow,
+)
+
+/** A round button with a symbol, outlined. */
+@Composable
+private fun CircleAction(text: String, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).border(1.3.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = MaterialTheme.typography.labelLarge, color = Dm.Text) }
+}
+
+/** A pill: outlined, or (main action) cream with a red arrow circle at the end. */
+@Composable
+private fun PillAction(text: String, primary: Boolean, onClick: () -> Unit) {
+    val base = Modifier.height(36.dp).clip(Dm.ShapePill).clickable(role = Role.Button, onClick = onClick)
+    Row(
+        (if (primary) base.background(Dm.Text) else base.border(1.3.dp, MaterialTheme.colorScheme.outline, Dm.ShapePill))
+            .padding(start = 14.dp, end = if (primary) 3.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (primary) Dm.Ink else Dm.Text, maxLines = 1)
+        if (primary) {
+            Spacer(Modifier.width(8.dp))
+            ArrowCircle(filled = true, size = 30.dp)
+        }
     }
 }
 
@@ -416,7 +463,7 @@ private fun DoneBody(s: EntryState.Done, details: Boolean, showPronunciation: Bo
     ChatBubble(MaterialTheme.colorScheme.primaryContainer, EnglishShape, alignEnd = false) {
         Text(
             s.result.translation,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             maxLines = if (details) Int.MAX_VALUE else 4,
             overflow = TextOverflow.Ellipsis,
@@ -439,58 +486,49 @@ private fun DoneBody(s: EntryState.Done, details: Boolean, showPronunciation: Bo
     ) { Details(s) }
 }
 
-/** meta · dots · ⋯ · Suggest · Translate in a chat; meta · dots · ⋯ · "+N new" elsewhere. */
+/** Who answered · time · tone on its own line; then dots · ⋯ · Suggest · Translate (or "+N new" elsewhere). */
 @Composable
 private fun BottomRow(count: Int, index: Int, entry: FeedEntry?, actions: PanelActions, browse: BrowseInfo?, allowSuggest: Boolean, openMenu: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        val done = entry?.state as? EntryState.Done
-        val meta = listOfNotNull(
-            done?.answered?.provider?.label(),
-            done?.elapsedMs?.let(::seconds),
-            done?.answered?.failedFirst?.size?.takeIf { it > 0 }?.let { "$it failed" },
-            done?.result?.tone,
-        ).joinToString(" · ")
-        Text(
-            meta,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (count > 1) Dots(count, index)
-        Spacer(Modifier.weight(1f))
-        Mini("⋯", onClick = openMenu)
-        if (browse != null) {
-            // Read-only here: newly scrolled-in lines are translated only when the user asks.
-            if (browse.new > 0) {
-                FilledTonalButton(
-                    onClick = actions::translateNew,
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    modifier = Modifier.height(30.dp),
-                ) { Text("+${browse.new} new", style = MaterialTheme.typography.labelMedium) }
-            }
-            return@Row
+    val done = entry?.state as? EntryState.Done
+    val meta = listOfNotNull(
+        done?.answered?.provider?.label(),
+        done?.elapsedMs?.let(::seconds),
+        done?.answered?.failedFirst?.size?.takeIf { it > 0 }?.let { "$it failed" },
+        done?.result?.tone,
+    ).joinToString(" · ")
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp)) {
+        if (meta.isNotEmpty()) {
+            Text(
+                meta.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 2.dp, bottom = 8.dp),
+            )
         }
-        if (allowSuggest) Mini("Suggest") { actions.suggestReplies(entry?.key) }
-        FilledTonalButton(
-            onClick = actions::translateReply,
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            modifier = Modifier.height(30.dp),
-        ) { Text("Translate", style = MaterialTheme.typography.labelMedium) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f)) { if (count > 1) Dots(count, index) }
+            CircleAction("⋯", label = "More", onClick = openMenu)
+            if (browse != null) {
+                // Read-only here: newly scrolled-in lines are translated only when the user asks.
+                if (browse.new > 0) PillAction("+${browse.new} new", primary = true, onClick = actions::translateNew)
+                return@Row
+            }
+            if (allowSuggest) PillAction("Suggest", primary = false) { actions.suggestReplies(entry?.key) }
+            PillAction("Translate", primary = true, onClick = actions::translateReply)
+        }
     }
 }
 
+/** Where you are among the messages: hollow circles, the current one filled red. */
 @Composable
 private fun Dots(count: Int, index: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(count) { i ->
             val on = i == index
-            Box(
-                Modifier
-                    .size(width = if (on) 12.dp else 5.dp, height = 5.dp)
-                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape),
-            )
+            val m = Modifier.size(7.dp).clip(CircleShape)
+            Box(if (on) m.background(MaterialTheme.colorScheme.primary) else m.border(1.2.dp, Dm.Faint, CircleShape))
         }
     }
 }

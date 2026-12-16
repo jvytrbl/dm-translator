@@ -50,7 +50,7 @@ fun UsageScreen(s: AppSettings, vm: SettingsViewModel) {
     Brand()
     ScreenTitle("Usage")
 
-    GroupLabel("Today", end = if (limit > 0) "budget ${compact(limit)}" else "no budget")
+    GroupLabel("Today", n = 1, end = if (limit > 0) "budget ${compact(limit)}" else "no budget")
     Row(verticalAlignment = Alignment.Bottom) {
         Text(compact(total), style = DmType.Big, color = Dm.Text)
         Text("  tokens", style = DmType.Body, color = Dm.Muted, modifier = Modifier.padding(bottom = 2.dp))
@@ -87,11 +87,11 @@ fun UsageScreen(s: AppSettings, vm: SettingsViewModel) {
     }
 
     Spacer(Modifier.height(30.dp))
-    GroupLabel("Last 7 days")
+    GroupLabel("Last 7 days", n = 2)
     WeekBars(days, today, order)
 
     Spacer(Modifier.height(28.dp))
-    GroupLabel("Daily budget")
+    GroupLabel("Daily budget", n = 3)
     val choices = BudgetConfig().choices
     Segmented(choices, limit.takeIf { it in choices } ?: choices.first(), { if (it == 0L) "Off" else compact(it) }, vm::setDailyLimit)
     Hint("A warning shows at 80%. At 100% translating pauses until midnight; you can keep going for the day.", Modifier.padding(top = 10.dp))

@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,7 +53,7 @@ fun HomeScreen(s: AppSettings, vm: SettingsViewModel, nav: Nav) {
     Brand()
     StatusHeader(s, quota, budget, serviceOn, now, nav)
 
-    GroupLabel("Rate limits", end = clock(now))
+    GroupLabel("Rate limits", end = clock(now), n = 1)
     val keyed = (s.inLine() + ProviderId.entries).distinct().filter { s.hasKey(it) }
     keyed.forEach { id ->
         LimitItem(id, quota[id], now, main = id == s.primary, ready = s.ready(id), paid = s.paid(id), onClick = { nav.openProvider(id) })
@@ -67,10 +71,10 @@ fun HomeScreen(s: AppSettings, vm: SettingsViewModel, nav: Nav) {
 
     val today = LocalDate.now().toString()
     val todays = usage.filter { it.day == today }
-    HorizontalDivider(Modifier.padding(top = 14.dp), thickness = 1.dp, color = Dm.Line)
+    HorizontalDivider(Modifier.padding(top = 14.dp), thickness = 1.dp, color = Dm.Text)
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.Bottom) {
-        Text(todays.sumOf { it.requests }.toString(), style = DmType.Figure.copy(fontSize = DmType.Figure.fontSize * 0.85f), color = Dm.Text)
-        Text(" requests today", style = DmType.Small, color = Dm.Muted, modifier = Modifier.weight(1f).padding(bottom = 1.dp))
+        Text(todays.sumOf { it.requests }.toString(), style = DmType.Figure, color = Dm.Text)
+        Text("  REQUESTS TODAY", style = DmType.Label, color = Dm.Muted, modifier = Modifier.weight(1f).padding(bottom = 1.dp))
         val tokens = compact(todays.sumOf { it.total })
         Text(
             if (s.dailyTokenLimit > 0) "$tokens of ${compact(s.dailyTokenLimit)} tokens" else "$tokens tokens",
@@ -93,7 +97,7 @@ private fun StatusHeader(
 ) {
     val active = s.inLine().filter { s.ready(it) }
     val working = active.filterNot { quota[it]?.coolingDown(now) == true }
-    val bold = SpanStyle(color = Dm.Text, fontWeight = FontWeight.Medium)
+    val bold = SpanStyle(color = Dm.Text, fontWeight = FontWeight.Bold)
 
     data class Status(val word: String, val color: Color, val action: (() -> Unit)?, val text: androidx.compose.ui.text.AnnotatedString)
 
@@ -130,21 +134,39 @@ private fun StatusHeader(
         })
     }
 
-    Row(verticalAlignment = Alignment.Top) {
-        Text(st.word, style = DmType.Display, color = Dm.Text)
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier.padding(top = 8.dp).size(9.dp)
-                .shadow(8.dp, Dm.ShapeDot, ambientColor = st.color, spotColor = st.color)
-                .clip(Dm.ShapeDot).background(st.color),
+    // The poster: the status word huge, the sentence in mono capitals, the crosshair and «ترجمة».
+    PosterBlock(
+        Modifier.heightIn(min = 340.dp).padding(bottom = 0.dp)
+            .let { m -> st.action?.let { m.clickable(onClickLabel = st.word, onClick = it) } ?: m },
+    ) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 96.dp)) {
+            FitText(st.word.uppercase() + ".", DmType.Display, Dm.Text, maxLines = 2, min = 34.sp)
+            Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.Top) {
+                Box(
+                    Modifier.padding(top = 4.dp).size(9.dp)
+                        .shadow(8.dp, Dm.ShapeDot, ambientColor = st.color, spotColor = st.color)
+                        .clip(Dm.ShapeDot).background(st.color),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    AnnotatedString(st.text.text.uppercase(), st.text.spanStyles),
+                    style = DmType.Meta.copy(fontSize = 12.5.sp),
+                    color = Dm.Text.copy(alpha = 0.82f),
+                )
+            }
+        }
+        Text(
+            "ترجمة",
+            style = DmType.Body.copy(fontSize = 54.sp, lineHeight = 60.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Default),
+            color = Dm.Ink,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 10.dp),
         )
+        Column(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Crosshair(Dm.Ink)
+            Text(LocalDate.now().year.toString(), style = DmType.Label, color = Dm.Ink, modifier = Modifier.padding(top = 4.dp))
+        }
     }
-    Text(
-        st.text,
-        style = DmType.Body,
-        color = Dm.Muted,
-        modifier = Modifier.padding(top = 10.dp, bottom = 30.dp).let { m -> st.action?.let { m.clickable(onClick = it) } ?: m },
-    )
+    Spacer(Modifier.height(30.dp))
 }
 
 /** One translator on the dashboard: status tag, the main number, the indicator bar, when it resets. */
@@ -161,7 +183,7 @@ private fun LimitItem(id: ProviderId, q: ProviderQuota?, now: Long, main: Boolea
             ProviderDot(id)
             Spacer(Modifier.width(9.dp))
             Text(id.label(), style = DmType.Name, color = Dm.Text)
-            if (main) Text("  main", style = DmType.Tiny, color = Dm.Muted)
+            if (main) Text("  MAIN", style = DmType.Tag, color = Dm.Accent)
             Spacer(Modifier.weight(1f))
             when {
                 !ready -> Tag("Needs a model", TagKind.Warn)
@@ -224,8 +246,8 @@ private fun LimitItem(id: ProviderId, q: ProviderQuota?, now: Long, main: Boolea
 private fun Figure(big: String, small: String, end: String?) {
     Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
         Text(big, style = DmType.Figure, color = Dm.Text)
-        Text("  $small", style = DmType.Small, color = Dm.Muted, modifier = Modifier.weight(1f).padding(bottom = 1.dp))
-        if (end != null) Text(end, style = DmType.Small, color = Dm.Muted, modifier = Modifier.padding(bottom = 1.dp))
+        Text("  $small", style = DmType.Small, color = Dm.Muted, modifier = Modifier.weight(1f).padding(bottom = 2.dp))
+        if (end != null) Text(end.uppercase(), style = DmType.Meta, color = Dm.Muted, modifier = Modifier.padding(bottom = 2.dp))
     }
 }
 
@@ -234,6 +256,6 @@ private fun Foot(start: String?, end: String?) {
     if (start == null && end == null) return
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(start.orEmpty(), style = DmType.Tiny, color = Dm.Muted, modifier = Modifier.weight(1f, fill = false).padding(end = 12.dp))
-        if (end != null) Text(end, style = DmType.Tiny, color = Dm.Muted)
+        if (end != null) Text(end.uppercase(), style = DmType.Meta.copy(fontSize = 10.5.sp), color = Dm.Muted)
     }
 }

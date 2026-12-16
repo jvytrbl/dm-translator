@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -70,7 +69,7 @@ fun TranslatorsScreen(s: AppSettings, vm: SettingsViewModel, nav: Nav) {
     MainPicker(s, quota, now, onPick = vm::setPrimary)
     Hint("If the main one can't answer, the next in line takes over.", Modifier.padding(start = 2.dp, top = 12.dp, bottom = 28.dp))
 
-    GroupLabel("In line")
+    GroupLabel("In line", n = 1)
     val line = s.inLine().filter { s.ready(it) || it == s.primary }
     line.forEachIndexed { i, id ->
         QueueRow(
@@ -78,15 +77,15 @@ fun TranslatorsScreen(s: AppSettings, vm: SettingsViewModel, nav: Nav) {
             id = id,
             detail = if (s.ready(id)) statusLine(id, quota[id], now, s.paid(id)) else "Needs a model. Open to pick one.",
             detailColor = detailColor(quota[id], now, s.ready(id)),
-            end = if (id == s.primary) "Main" else null,
+            main = id == s.primary,
             onClick = { nav.openProvider(id) },
         )
     }
     ProviderId.entries.filter { it !in line && s.hasKey(it) }.forEach { id ->
-        QueueRow("!", id, "Needs a model. Open to pick one.", Dm.Amber, null) { nav.openProvider(id) }
+        QueueRow("!", id, "Needs a model. Open to pick one.", Dm.Amber, main = false) { nav.openProvider(id) }
     }
     ProviderId.entries.filterNot { s.hasKey(it) }.forEach { id ->
-        QueueRow("+", id, "Not connected. Tap to add a key.", Dm.Muted, null, connected = false) { nav.openProvider(id) }
+        QueueRow("+", id, "Not connected. Tap to add a key.", Dm.Muted, main = false, connected = false) { nav.openProvider(id) }
     }
 
     GlassButton(
@@ -111,15 +110,20 @@ private fun QueueRow(
     id: ProviderId,
     detail: String,
     detailColor: Color,
-    end: String?,
+    main: Boolean,
     connected: Boolean = true,
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().alpha(if (connected) 1f else 0.6f).clickable(onClick = onClick).padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().alpha(if (connected) 1f else 0.6f).clickable(onClick = onClick).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Text(mark, style = DmType.Small, color = Dm.Muted, modifier = Modifier.width(22.dp))
+        Text(
+            mark.toIntOrNull()?.let { "%02d".format(it) } ?: mark,
+            style = DmType.Number,
+            color = if (main) Dm.Accent else Dm.Faint,
+            modifier = Modifier.width(66.dp),
+        )
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ProviderDot(id, connected)
@@ -128,8 +132,9 @@ private fun QueueRow(
             }
             Text(detail, style = DmType.Small, color = detailColor, modifier = Modifier.padding(top = 3.dp))
         }
-        if (end != null) Text(end, style = DmType.Tiny, color = Dm.Muted)
+        if (main) Tag("Main", TagKind.Accent)
     }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Dm.Line))
 }
 
 /** The main translator, on glass. Tapping opens a frosted menu of every translator. */
@@ -146,7 +151,7 @@ private fun MainPicker(s: AppSettings, quota: Map<ProviderId, ProviderQuota>, no
         ) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Main translator", style = DmType.Tiny, color = Dm.Muted)
+                    Text("MAIN TRANSLATOR", style = DmType.Label, color = Dm.Muted)
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         ProviderDot(s.primary)
                         Spacer(Modifier.width(9.dp))
@@ -174,7 +179,7 @@ private fun MainPicker(s: AppSettings, quota: Map<ProviderId, ProviderQuota>, no
                             }
                             Row(
                                 Modifier.fillMaxWidth().clip(Dm.ShapeTab)
-                                    .let { if (selected) it.background(Dm.Accent.copy(alpha = 0.16f)).border(0.75.dp, MenuRim, Dm.ShapeTab) else it }
+                                    .let { if (selected) it.background(Dm.Accent.copy(alpha = 0.16f)).border(1.dp, Dm.Accent, Dm.ShapeTab) else it }
                                     .selectable(selected, enabled = enabled, role = Role.RadioButton) { onPick(id); open = false }
                                     .alpha(if (enabled) 1f else 0.45f)
                                     .padding(horizontal = 12.dp, vertical = 13.dp),
@@ -196,7 +201,6 @@ private fun MainPicker(s: AppSettings, quota: Map<ProviderId, ProviderQuota>, no
     }
 }
 
-private val MenuRim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.08f)))
 
 // ---------- One translator: key, model, thinking ----------
 
@@ -210,7 +214,7 @@ fun ProviderPage(id: ProviderId, s: AppSettings, vm: SettingsViewModel, onBack: 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
         ProviderDot(id, connected = s.hasKey(id), size = 12.dp)
         Spacer(Modifier.width(12.dp))
-        Text(id.label(), style = DmType.Title, color = Dm.Text)
+        FitText(id.label().uppercase(), DmType.Title, Dm.Text)
     }
     Hint(
         when {

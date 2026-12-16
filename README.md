@@ -215,4 +215,4 @@ The **Release** workflow runs the unit tests, builds a signed APK named
 
 ## Credits
 
-Interface font: Instrument Sans (SIL Open Font License 1.1, see `third_party/instrument-sans/OFL.txt`). Glass blur: [Haze](https://github.com/chrisbanes/haze) (Apache-2.0).
+Interface fonts: Inter and Inter Display (SIL Open Font License 1.1, see `third_party/inter/LICENSE.txt`) and JetBrains Mono (SIL Open Font License 1.1, see `third_party/jetbrains-mono/OFL.txt`), trimmed to Latin characters; Arabic and other scripts use the phone's own fonts.
